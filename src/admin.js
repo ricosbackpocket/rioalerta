@@ -1,5 +1,6 @@
 import { conexion, filtro, normal, palabras, red, refresh, validWord, firstPage, HOURS, readWrite, reply, shown, zone } from './board.js';
 import { reportCutoff } from './errores.js';
+import { diaVisita } from './visitas.js';
 import { hex } from './bot.js';
 import { ADMIN_PATH } from '../config/site.js';
 
@@ -42,7 +43,12 @@ async function resumen(db, now) {
   let erroresNuevos = 0;
   try { erroresNuevos = (await db.prepare('SELECT count(*) n FROM errores WHERE visto=0 AND at>=?').bind(reportCutoff(now)).first()).n; }
   catch (e) { if (!/no such table: (main\.)?errores/i.test(e.message)) throw e; }
-  return reply({ horas, cerrado: cerrado === '1', ...counts, erroresNuevos, telegram: { desde }, bot: { suscriptos, hoy }, palabras: palabras(filtro(raw)), bloqueos, avisos: await activos(db, now) });
+  let visitas = [];
+  try {
+    visitas = (await db.prepare('SELECT dia, pais, veces, personas, nuevas FROM visitas WHERE dia BETWEEN ? AND ? ORDER BY dia DESC, pais')
+      .bind(diaVisita(now - 13 * 864e5), diaVisita(now)).all()).results;
+  } catch (e) { if (!/no such table: (main\.)?visitas\b/i.test(e.message)) throw e; }
+  return reply({ horas, cerrado: cerrado === '1', ...counts, erroresNuevos, visitas, telegram: { desde }, bot: { suscriptos, hoy }, palabras: palabras(filtro(raw)), bloqueos, avisos: await activos(db, now) });
 }
 
 async function telegram(db, accion, now) {

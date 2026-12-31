@@ -9,6 +9,7 @@ import { connect, deliver, pending, queue, vencer, webhook } from './bot.js';
 import { avisarAdmin } from './avisoadmin.js';
 import { board, reply } from './board.js';
 import { errores, reportCutoff } from './errores.js';
+import { visitas } from './visitas.js';
 import { mute } from './oficial.js';
 import { SITE, ADMIN_PATH } from '../config/site.js';
 
@@ -37,6 +38,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === '/api/error') return errores(req, env).catch(() => reply({ err: 'server' }, 500));
+    if (url.pathname === '/api/visita') return visitas(req, env).catch(() => reply({ err: 'server' }, 500));
     if (url.pathname.startsWith(`/api/${ADMIN_PATH}/`)) return import('./admin.js').then(m => m.admin(req, env, ctx)).catch(() => Response.json({ err: 'server' }, { status: 500, headers: { 'cache-control': 'no-store' } }));
     if (url.pathname.startsWith('/api/muro')) return board(req, env, ctx).catch(() => reply({ err: 'server' }, 500));
     if (url.pathname === '/api/telegram') return await webhook(req, env, SITE).catch(() => new Response('{}', { status: 500 })) || env.ASSETS.fetch(new Request(url.origin + '/-'));

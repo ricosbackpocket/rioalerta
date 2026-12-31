@@ -1335,6 +1335,17 @@ Promise.all([load(), SEC === 'board' ? wall() : null, document.readyState === 'l
   // data-ready avisa a test/pages.mjs que la página terminó de armarse, también con el respaldo del INA y con lo que piden atlas.js y situacion.js, que vienen después.
   Promise.all([bk, window.EXT?.first]).finally(() => { document.documentElement.dataset.ready = '1'; });
 });
+// Cuántos navegadores entran por día, sin datos de la persona: cada uno recuerda el último día en que se contó y el servidor (src/visitas.js) solo suma.
+// v: llegó desde afuera del sitio. d: primera vez de este navegador en el día (de Corea, como en el servidor). n: primera vez de todas.
+// volvio: la página seguía abierta y se la vuelve a mirar; si ya es otro día se cuenta el navegador, pero no otra entrada.
+function contar(volvio) { try { // si algo falla no se cuenta, pero la página sigue
+  if (window.J || navigator.webdriver) return; // J: esta página está saltando a la zona guardada y allá se cuenta
+  const dia = new Date(Date.now() + 324e5).toISOString().slice(0, 10), antes = store.get('visita'), modo = performance.getEntriesByType?.('navigation')[0]?.type ?? ['navigate', 'reload', 'back_forward'][performance.navigation?.type]; // lo segundo, para Safari anterior al 15
+  const v = +(volvio !== true && !document.referrer.startsWith(location.origin + '/') && modo !== 'reload' && modo !== 'back_forward'), d = +(antes !== dia && store.set('visita', dia)), n = +(d && !antes);
+  if (v || d) fetch('/api/visita', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v, d, n }), keepalive: true, priority: 'low' }).then(r => { if (!r.ok) throw 0; })
+    .catch(() => { if (d && store.get('visita') === dia) try { antes ? localStorage.setItem('visita', antes) : localStorage.removeItem('visita'); } catch { /* sin permiso */ } }); // sin conexión: se cuenta en la próxima página
+} catch { /* navegador sin alguna de estas funciones */ } }
+if (document.prerendering) document.addEventListener('prerenderingchange', () => contar(), { once: true }); else contar();
 // Primera visita: se pide la ubicación para abrir directo la zona propia. Los enlaces "Inicio" llevan ?todo=1: ahí no, se quiere ver la portada. Tampoco cuando, sin conexión, web/sw.js da la portada en lugar de otra página.
 if (SEC === 'home' && !R && location.pathname === `/${L}/` && !fixed() && !Q.has('todo')) locate();
 // Menú de arriba: se cierra al elegir, al tocar afuera, al salir con el tabulador y con Escape.
@@ -1342,7 +1353,7 @@ const gm = $('.gm');
 document.addEventListener('click', e => { if (gm?.open && (!gm.contains(e.target) || e.target.closest('a'))) gm.open = false; });
 document.addEventListener('focusin', e => { if (gm?.open && !gm.contains(e.target)) gm.open = false; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && gm?.open) { gm.open = false; $('summary', gm).focus(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!load.resume(18e4)) render(); if (SEC === 'board') wall.resume(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { contar(true); if (!load.resume(18e4)) render(); if (SEC === 'board') wall.resume(); } });
 setInterval(() => { if (vence && Date.now() >= vence) { vence = 0; render(); } bar(); }, 30000);
 $('nav.tabs [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }

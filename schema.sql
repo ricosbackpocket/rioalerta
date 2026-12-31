@@ -1,4 +1,6 @@
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+-- Cuántas entradas y cuántos navegadores por día y país; nada de la persona.
+CREATE TABLE IF NOT EXISTS visitas (dia TEXT NOT NULL, pais TEXT NOT NULL, veces INTEGER NOT NULL, personas INTEGER NOT NULL, nuevas INTEGER NOT NULL, PRIMARY KEY (dia, pais)) WITHOUT ROWID;
 -- Archivo permanente. re: 0 en vivo, 1 recalculado, 2 leído de un gráfico.
 CREATE TABLE IF NOT EXISTS nivel (slug TEXT, dia TEXT, v REAL, PRIMARY KEY (slug, dia)) WITHOUT ROWID;
 -- Cada medición con su hora (45 días), para recorrer el mapa hora por hora.

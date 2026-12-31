@@ -98,7 +98,7 @@ const old = add(T - 24 * H, 'lima', '1.2.3.4', null, 1, 0, 1);
 const four = add(T - H, 'lima', 'Hola', '1.2.3.4', 0, 2);
 const { palabras, avisos: notes, ...stats } = await summary();
 assert.deepEqual(notes, (await call()).j.avisos);
-assert.deepEqual(stats, { horas: 24, cerrado: false, erroresNuevos: 0, telegram: { desde: null }, total: 4, dia: 3, visibles: 1, ocultos: 2, denunciados: 1, bot: { suscriptos: 2, hoy: 7 }, bloqueos: [] });
+assert.deepEqual(stats, { horas: 24, cerrado: false, erroresNuevos: 0, visitas: [], telegram: { desde: null }, total: 4, dia: 3, visibles: 1, ocultos: 2, denunciados: 1, bot: { suscriptos: 2, hoy: 7 }, bloqueos: [] });
 assert.equal((await summary(T + 24 * H)).bot.hoy, 0);
 assert.equal((await summary(T + 24 * H)).denunciados, 0); // ya no se ve: no hace falta revisarlo
 for (const [estado, ids] of Object.entries({ todos: [one, two, old, four], visibles: [one], ocultos: [two, four], denunciados: [one], vencidos: [old] }))

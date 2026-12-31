@@ -29,6 +29,13 @@ details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:flex;align
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{text-align:left;padding:6px 10px;line-height:1.3}.chips button.off b{text-decoration:line-through}.chips button.off{background:#eef1f2;color:#5b6d74}
 #bulk{position:sticky;bottom:0;box-shadow:0 -4px 14px #1535401f;z-index:2}
 dialog{border:none;border-radius:14px;padding:20px;max-width:360px;width:calc(100% - 32px);color:inherit}dialog::backdrop{background:#0b2630a8}dialog button{width:100%;margin-top:8px}
+#visitas{margin-top:16px;padding:12px}
+#visitas h2{margin:0 0 8px}#visitas small{margin-top:8px}
+#vtabla{overflow-x:auto}#vtabla table{border-spacing:0;width:100%;white-space:nowrap;font-size:.9rem;font-variant-numeric:tabular-nums}
+#vtabla th,#vtabla td{text-align:right;padding:6px;border-bottom:1px solid #cedde1}
+#vtabla th:first-child{text-align:left;position:sticky;left:0;background:#fff}
+#vtabla tr.hoy>*{background:#e1f2f5;font-weight:700}
+@media(max-width:560px){#visitas{padding:12px 8px}#vtabla table{font-size:.8rem}#vtabla th,#vtabla td{padding:6px 2px}#vtabla thead th{white-space:normal;word-break:keep-all;vertical-align:bottom;font-size:.68rem;letter-spacing:-.02em}#vtabla small{font-size:.64rem;letter-spacing:-.04em;margin:0}}
 @media(max-width:400px){dl{padding:10px 8px;column-gap:4px}dd{font-size:1rem;overflow-wrap:anywhere}}
 </style>
 <main>
@@ -41,6 +48,11 @@ dialog{border:none;border-radius:14px;padding:20px;max-width:360px;width:calc(10
 </form>
 <section id="panel" hidden>
 <dl id="sum"></dl>
+<section id="visitas" class="box">
+<h2 id="vtitulo">방문자</h2>
+<div id="vtabla" tabindex="0" role="region" aria-labelledby="vtitulo"></div>
+<small>한국 시간 기준. 브라우저마다 하루 한 번만 셉니다. 휴대폰과 컴퓨터를 모두 쓰면 2명으로 셉니다.</small>
+</section>
 <nav aria-label="관리 메뉴"><button data-t="posts">글</button><button data-t="reports">제보<span id="badge" hidden></span></button><button data-t="notes">공지</button><button data-t="words">금지어</button><button data-t="set">설정</button></nav>
 
 <div id="posts">
@@ -150,7 +162,7 @@ async function load() {
   $('login').hidden = true; $('panel').hidden = false; show(tab);
 }
 const lock = on => document.querySelectorAll('button, #panel select, #panel textarea').forEach(b => { b.disabled = on; });
-function leave() { token = ''; tab = 'posts'; reportNext = null; dropLink(); $('filter').value = 'nuevos'; $('badge').textContent = ''; rows = []; next = S = null; picked.clear(); for (const id of ['sum', 'plist', 'elist', 'tgt', 'tgs', 'tgb', 'list', 'wlists', 'blist']) $(id).textContent = ''; $('find').reset(); $('askp').textContent = ''; $('login').hidden = false; $('panel').hidden = true; }
+function leave() { token = ''; tab = 'posts'; reportNext = null; dropLink(); $('filter').value = 'nuevos'; $('badge').textContent = ''; rows = []; next = S = null; picked.clear(); for (const id of ['sum', 'vtabla', 'plist', 'elist', 'tgt', 'tgs', 'tgb', 'list', 'wlists', 'blist']) $(id).textContent = ''; $('find').reset(); $('askp').textContent = ''; $('login').hidden = false; $('panel').hidden = true; }
 // Una sola operación a la vez; después de cada cambio se vuelve a leer todo.
 async function run(work, done, after = load) {
   if (busy) return;
@@ -184,6 +196,35 @@ function drawSum() {
   for (const [k, v] of [['전체 글', S.total], ['24시간', S.dia], ['지금 보임', S.visibles], ['신고된 글', S.denunciados], ['숨긴 글', S.ocultos], ['봇 구독자', S.bot.suscriptos], ['오늘 알림', S.bot.hoy], ['새 제보', S.erroresNuevos]]) {
     const d = el('div'); d.append(el('dt', k), el('dd', Number(v || 0).toLocaleString('ko-KR'))); $('sum').append(d);
   }
+  drawVisitas(S.visitas);
+}
+function drawVisitas(filas) {
+  const box = $('vtabla');
+  if (!filas?.length) { box.textContent = '아직 기록이 없습니다.'; return; }
+  const dias = new Map(), ahora = Date.now() + 9 * 36e5;
+  const inicio = filas.reduce((min, { dia }) => dia < min ? dia : min, filas[0].dia);
+  for (let i = 0; i < 14; i++) {
+    const dia = new Date(ahora - i * 864e5).toISOString().slice(0, 10);
+    if (dia < inicio) break;
+    dias.set(dia, { personas: 0, veces: 0, nuevas: 0, AR: 0, PY: 0, KR: 0, otros: 0 });
+  }
+  for (const { dia, pais, personas, veces, nuevas } of filas) {
+    const d = dias.get(dia); if (!d) continue;
+    d.personas += personas; d.veces += veces; d.nuevas += nuevas;
+    d[['AR', 'PY', 'KR'].includes(pais) ? pais : 'otros'] += personas;
+  }
+  const table = el('table'), head = el('thead'), titles = el('tr'), body = el('tbody');
+  for (const label of ['날짜', '방문자', '방문 횟수', '처음 온 기기', '아르헨티나', '파라과이', '한국', '그 밖'])
+    titles.append(el('th', label, { scope: 'col' }));
+  head.append(titles); table.append(head, body);
+  for (const [dia, d] of dias) {
+    const tr = el('tr'), fecha = el('th', dia.slice(5), { scope: 'row' });
+    if (!body.childElementCount) { tr.className = 'hoy'; fecha.append(el('small', '(지금까지)')); }
+    tr.append(fecha);
+    for (const n of [d.personas, d.veces, d.nuevas, d.AR, d.PY, d.KR, d.otros]) tr.append(el('td', n.toLocaleString('ko-KR')));
+    body.append(tr);
+  }
+  box.replaceChildren(table);
 }
 const STATE = { visible: ['지금 보임', 'v'], vencido: ['기간 지남', 'g'], denuncias: ['신고로 숨김', 'x'], admin: ['관리자가 숨김', 'x'] };
 // 번역기에 보낼 때는 전화번호와 메일을 가린다.
