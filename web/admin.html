@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<title>관리자 페이지</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;padding:20px 16px 64px;max-width:720px;background:#f3f7f8;color:#153540;font:16px/1.55 system-ui,sans-serif}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1.1rem;margin:28px 0 10px}
+form,article,.box{background:#fff;padding:16px;border:1px solid #cedde1;border-radius:12px;margin:0 0 12px}
+label{display:block;font-weight:600;margin-bottom:14px}
+input,textarea,select,button,a.b{font:inherit;border:1px solid #839ba2;border-radius:8px;padding:10px 12px;min-height:44px}
+input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:6px;background:#fff;color:inherit}
+textarea{resize:vertical}
+button,a.b{background:#fff;color:#0a4a5c;cursor:pointer;text-decoration:none;display:inline-block}
+button.go{background:#0a4a5c;color:#fff;border-color:#0a4a5c;width:100%}button.no{background:#fff0ed;color:#a12919;border-color:#dba79f}
+button:disabled{opacity:.55}:focus-visible{outline:3px solid #e29a2d;outline-offset:2px}
+small,.sm{display:block;color:#49636d;font-size:.88rem;font-weight:400}
+#msg{position:sticky;top:0;z-index:2;margin:0 -16px 8px;padding:8px 16px;background:#f3f7f8;color:#a12919;min-height:2.4em}#msg.ok{color:#17603d}
+nav{display:grid;grid-template-columns:1fr 1.6fr 1fr 1.2fr 1fr;gap:6px;margin:14px 0}nav button{padding:8px 2px;min-width:0}#badge{display:inline-block;background:#ffdf96;color:#523500;border-radius:12px;font-size:.78rem;padding:0 5px;margin-left:3px}#elist{overflow-wrap:anywhere}nav [aria-pressed=true]{background:#0a4a5c;color:#fff;border-color:#0a4a5c}
+dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 10px;margin:0;background:#fff;border:1px solid #cedde1;border-radius:12px;padding:10px 14px}dt{font-size:.8rem;color:#49636d;white-space:nowrap}dd{margin:0;font-size:1.1rem;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}#msg:focus{outline:none}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.find{display:flex;gap:8px;align-items:end}.find label{flex:1;margin:0}
+article .t{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}article .hd{display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:400}article .hd span{min-width:0;overflow-wrap:anywhere}article .hd .tag{white-space:nowrap}article .hd input{width:22px;height:22px;min-height:0;margin:2px 0 0;flex:none}
+.tag{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 9px;font-size:.8rem;font-weight:600;margin-right:6px}.tag.v{color:#17603d}.tag.x{color:#a12919}.tag.w{color:#80500b}.tag.g{color:#49636d}
+details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#0a4a5c}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{text-align:left;padding:6px 10px;line-height:1.3}.chips button.off b{text-decoration:line-through}.chips button.off{background:#eef1f2;color:#5b6d74}
+#bulk{position:sticky;bottom:0;box-shadow:0 -4px 14px #1535401f;z-index:2}
+dialog{border:none;border-radius:14px;padding:20px;max-width:360px;width:calc(100% - 32px);color:inherit}dialog::backdrop{background:#0b2630a8}dialog button{width:100%;margin-top:8px}
+@media(max-width:400px){dl{padding:10px 8px;column-gap:4px}dd{font-size:1rem;overflow-wrap:anywhere}}
+</style>
+<main>
+<h1>관리자 페이지</h1>
+<p id="msg" role="status" tabindex="-1"></p>
+<form id="login" method="post">
+<input type="text" name="username" autocomplete="username" value="admin" hidden>
+<label>관리자 비밀번호<input id="pw" type="password" name="password" autocomplete="current-password" required></label>
+<button class="go">로그인</button>
+</form>
+<section id="panel" hidden>
+<dl id="sum"></dl>
+<nav aria-label="관리 메뉴"><button data-t="posts">글</button><button data-t="reports">제보<span id="badge" hidden></span></button><button data-t="notes">공지</button><button data-t="words">금지어</button><button data-t="set">설정</button></nav>
+
+<div id="posts">
+<form id="find">
+<div class="two"><label>보기<select id="estado"><option value="todos">전체 글</option><option value="visibles">지금 보이는 글</option><option value="denunciados">신고된 글 (지금 보임)</option><option value="ocultos">숨긴 글</option><option value="vencidos">기간이 지난 글</option></select></label>
+<label>지역<select id="zona"><option value="">전체 지역</option></select></label></div>
+<div class="find"><label>찾기<input id="q" type="search" maxlength="60" placeholder="글, 이름, 장소, IP"></label><button>찾기</button></div>
+</form>
+<div id="plist"></div>
+<button id="more" class="go" hidden>이전 글 더 보기</button>
+<div id="bulk" class="box" hidden><b id="bn"></b><div class="row"><button data-a="ocultar">숨기기</button><button data-a="mostrar">되살리기</button><button data-a="borrar" class="no">삭제</button><button data-a="">선택 풀기</button></div></div>
+</div>
+
+<div id="reports" hidden>
+<div class="box"><b id="tgt"></b><small id="tgs"></small><div class="row" id="tgb"></div></div>
+<label>보기<select id="filter"><option value="nuevos">새 제보</option><option value="todos">전체</option></select></label>
+<div id="elist"></div>
+<button id="older" class="go" hidden>더 보기</button>
+</div>
+
+<div id="notes" hidden>
+<form id="create">
+<label>게시 지역<select id="reg"><option value="">전체 지역</option></select></label>
+<label>공지 내용 (5~600자)<textarea id="txt" rows="5" required></textarea></label>
+<label>공지 게시 기간<select id="hours"><option value="12">12시간</option><option value="24">24시간</option><option value="72">3일</option><option value="168">7일</option></select></label>
+<button class="go">올리기</button>
+</form>
+<h2>게시 중인 공지</h2>
+<div id="list"></div>
+</div>
+
+<div id="words" hidden>
+<p class="sm">이 말이 이름, 장소, 내용에 들어 있으면 글이 올라가지 않습니다. 대소문자와 강세 부호는 구분하지 않습니다. 바꾸면 다음 글부터 바로 적용되고, 이미 올라온 글은 그대로 있습니다.</p>
+<div id="wlists"></div>
+<div class="box"><b>금지어 말고도 막는 것</b><small>인터넷 주소(링크), 5자보다 짧거나 500자보다 긴 글, 같은 글 반복, 같은 IP에서 10분에 3개 또는 하루 12개를 넘는 글을 막습니다. 전화번호와 메일 주소는 방문자 화면에서 •••로 가립니다. 서로 다른 3곳에서 신고하면 글이 저절로 숨겨집니다.</small></div>
+</div>
+
+<div id="set" hidden>
+<form id="keep">
+<label>주민 글이 보이는 기간<select id="plazo"><option value="6">6시간</option><option value="12">12시간 (기본)</option><option value="24">24시간</option><option value="48">2일</option><option value="72">3일</option><option value="168">7일</option></select><small>모든 지역에 1~2분 안에 적용됩니다. 기간을 늘리면 그 안에 쓴 이전 글도 다시 보입니다. 지워지는 글은 없습니다.</small></label>
+<button class="go">기간 저장</button>
+</form>
+<div class="box"><b id="cst"></b><small>도배가 심할 때 새 글을 받지 않게 할 수 있습니다. 이미 올라온 글과 공지는 계속 보입니다.</small><div class="row"><button id="close"></button></div></div>
+<h2>글쓰기를 막은 사람</h2>
+<div id="blist"></div>
+</div>
+</section>
+</main>
+<dialog id="ask" aria-labelledby="askt" aria-describedby="askp"><b id="askt"></b><small id="askp"></small><div id="askb"></div></dialog>
+<script type="module">
+const $ = id => document.getElementById(id), names = new Map([['', '전체 지역']]);
+function el(tag, text, props) { const e = document.createElement(tag); if (text != null) e.textContent = text; return Object.assign(e, props); }
+for (const target of ['reg', 'zona']) {
+  const groups = new Map();
+  for (const [country, slug, name] of ZONES()) {
+    if (!groups.has(country)) { const g = el('optgroup', null, { label: country }); groups.set(country, g); $(target).append(g); }
+    groups.get(country).append(el('option', name, { value: slug })); names.set(slug, country + ' · ' + name);
+  }
+}
+function ZONES() { return /*ZONAS*/; }
+const errors = {
+  off: '비밀번호가 아직 설정되지 않았습니다.', auth: '비밀번호가 올바르지 않습니다. 다시 입력해 주세요.',
+  fast: '로그인 시도가 너무 많습니다. 최대 한 시간 후 다시 시도해 주세요.',
+  zone: '게시할 지역을 선택해 주세요.', text: '공지 내용을 5~600자로 입력해 주세요.',
+  hours: '기간을 다시 선택해 주세요.', long: '요청이 너무 큽니다. 내용을 줄여 주세요.',
+  word: '넣을 수 없는 말입니다. 3~40자로 쓰고(한글은 2자부터), *는 맨 끝에만 붙여 주세요. 너무 짧은 말은 멀쩡한 글까지 막아서 받지 않습니다.',
+  missing: '이미 삭제되었거나 없는 항목입니다. 목록을 새로 불러왔습니다.', server: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  slow: '응답이 너무 늦습니다. 잠시 후 다시 로그인해 주세요.',
+  late: '응답이 너무 늦어 결과를 확인하지 못했습니다. 이미 처리됐을 수 있으니 「찾기」나 위쪽 탭을 다시 눌러 확인해 주세요.',
+  bot: '텔레그램 봇이 아직 준비되지 않았습니다. 몇 분 뒤에 다시 시도해 주세요.',
+  origin: '요청이 거부되었습니다. 관리자 페이지를 다시 열어 주세요.'
+};
+// 기본 금지어의 뜻. 왼쪽이 뜻, 오른쪽이 그 말들.
+const MEAN = new Map([
+  ['심한 욕 (창녀)', 'puta*|puto*'], ['개자식', 'hijo de puta|hdp'], ['포르투갈어, 개자식', 'filho da puta'], ['성기를 넣은 심한 욕', 'conchuda*|concha de*|la concha'],
+  ['멍청이', 'pelotud*'], ['빌어먹을 멍청이', 'boludo de mierda'], ['나쁜 놈', 'forro de*'], ['똥 같은 놈', 'sorete*'], ['똥, 젠장', 'mierda*'],
+  ['남자 성기를 뜻하는 속어', 'pija|pijas|pijudo*|verga|vergas'], ['성적인 심한 욕', 'culiad*'], ['인종 비하', 'negro de mierda'], ['빈민촌 주민 비하', 'villero*'],
+  ['파라과이 사람 비하', 'paragua de*'], ['볼리비아 사람 비하', 'bolita de*'], ['포르투갈어 욕', 'caralho*|porra|cuzao*|foder*'], ['포르투갈어, 건달·여성 비하', 'vagabund*'], ['포르투갈어, 동성애자 비하', 'viado*'],
+  ['영어 욕', 'fuck*|shit*|bitch*|cunt*'], ['흑인 비하', 'nigg*'], ['음란물', 'porno*'], ['성관계', 'sexo'], ['성매매 광고', 'escort*'], ['약 광고', 'viagra'],
+  ['온라인 카지노', 'casino online|casinos online|casino en linea|casino en vivo'], ['도박, 내기', 'apuesta*|aposta*'], ['너를 죽이겠다', 'te voy a matar'], ['죽이자', 'vamos a matar'],
+  ['은행 계좌번호', 'cbu'], ['전자지갑 계좌번호', 'cvu'], ['계좌 별명', 'alias'], ['간편결제', 'mercado pago|mercadopago|uala|paypal'], ['송금', 'transferencia*'],
+  ['송금해 달라', 'transferi|transferime|transferinos'], ['나·우리에게 송금', 'transferirme|transferirnos'], ['그 사람·그들에게 송금', 'transferile|transferiles|transferirle|transferirles'],
+  ['돈을 송금', 'transferir plata|transferir dinero|transferir dinheiro|transfieran plata|transfieran dinero|transfiere dinero|transfiere plata'], ['브라질 즉시 송금', 'pix'], ['비트코인', 'bitcoin*'], ['가상화폐', 'cripto*|crypto*|usdt'],
+  ['해외 송금', 'western union'], ['대출', 'prestamo|prestamos de dinero|prestamos en efectivo|prestamos personales|prestamos online'], ['포르투갈어, 대출', 'emprestimo*'], ['현금 기부', 'donacion en efectivo'], ['파라과이 휴대폰 송금', 'tigo money']
+].flatMap(([ko, l]) => l.split('|').map(w => [w, ko])));
+
+let token = '', busy = false, rows = [], next = null, asked = '', S = null, tab = 'posts'; const picked = new Set();
+async function api(path, body) {
+  try { return await call(path, body); } catch (e) { throw e?.name === 'TimeoutError' ? 'late' : e; }
+}
+async function call(path, body) {
+  const res = await fetch('/api/%ADMIN%/' + path, { headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000) });
+  const data = await res.json();
+  if (!res.ok) throw res.status === 403 ? 'origin' : data.err || 'server';
+  return data;
+}
+const when = t => { const m = Math.round((Date.now() - t) / 6e4), d = new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }); return d + (m < 0 ? '' : m < 1 ? ' (방금)' : m < 60 ? ` (${m}분 전)` : m < 2880 ? ` (${Math.round(m / 60)}시간 전)` : ` (${Math.round(m / 1440)}일 전)`); };
+function say(text, ok) { $('msg').textContent = text; $('msg').className = ok ? 'ok' : ''; }
+// 「더 보기」는 화면의 칸이 아니라 지금 목록을 불러온 조건(asked)을 그대로 쓴다. 조건이 섞이면 다른 글까지 지울 수 있다.
+const query = () => 'mensajes?' + new URLSearchParams({ estado: $('estado').value, zona: $('zona').value, q: $('q').value.trim() });
+async function load() {
+  if (tab === 'reports') return refreshReports();
+  // 하나씩 보낸다: 한꺼번에 보내면 틀린 비밀번호가 여러 번으로 세어지고, 제한 직전에는 서로 자리를 다툰다.
+  const s = await api('resumen'), path = query(), m = await api(path);
+  S = s; asked = path; rows = m.mensajes; next = m.sigue; picked.clear();
+  drawSum(); drawPosts(); drawNotes(s.avisos); drawWords(); drawSet(); drawTg();
+  $('login').hidden = true; $('panel').hidden = false; show(tab);
+}
+const lock = on => document.querySelectorAll('button, #panel select, #panel textarea').forEach(b => { b.disabled = on; });
+function leave() { token = ''; tab = 'posts'; reportNext = null; dropLink(); $('filter').value = 'nuevos'; $('badge').textContent = ''; rows = []; next = S = null; picked.clear(); for (const id of ['sum', 'plist', 'elist', 'tgt', 'tgs', 'tgb', 'list', 'wlists', 'blist']) $(id).textContent = ''; $('find').reset(); $('askp').textContent = ''; $('login').hidden = false; $('panel').hidden = true; }
+// Una sola operación a la vez; después de cada cambio se vuelve a leer todo.
+async function run(work, done, after = load) {
+  if (busy) return;
+  busy = true; say('처리 중입니다…', true); lock(true);
+  let changed = false, note;
+  try {
+    if (work) { const r = await work(); changed = true; if (typeof r === 'string') note = r; }
+    if (after) await after();
+    if (note) say(note); else say(done || '', true);
+    return true;
+  } catch (err) {
+    if (err === 'missing' && !changed) try { await load(); } catch (e) { err = e; }
+    if (!$('login').hidden && err === 'late') err = 'slow';
+    if (['auth', 'off', 'fast'].includes(err) || !$('login').hidden) leave();
+    say(changed ? `${note || '변경은 완료됐습니다.'} 다만 목록을 새로 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.` : errors[err] || '서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.');
+  } finally { busy = false; lock(false); if (document.activeElement === document.body) $('msg').focus({ preventScroll: true }); }
+}
+// 확인창: 고른 값을 돌려주고, 취소하면 null
+function ask(title, text, options) {
+  return new Promise(ok => {
+    const d = $('ask'); $('askt').textContent = title; $('askp').textContent = text; $('askb').textContent = '';
+    for (const [label, v, cls] of [...options, ['취소', null]]) $('askb').append(el('button', label, { type: 'button', className: cls || '', onclick: () => { d.close(); ok(v); } }));
+    // El aviso "close" puede llegar tarde y cruzarse con otra pregunta: Esc o "atrás" llegan por "cancel".
+    d.oncancel = () => ok(null); $('askb').lastChild.autofocus = true; d.showModal();
+  });
+}
+function show(id) { tab = id; for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed', b.dataset.t === id); for (const p of ['posts', 'reports', 'notes', 'words', 'set']) $(p).hidden = p !== id; }
+function drawSum() {
+  $('badge').hidden = !S.erroresNuevos; $('badge').textContent = S.erroresNuevos > 99 ? '99+' : S.erroresNuevos;
+  $('sum').textContent = '';
+  for (const [k, v] of [['전체 글', S.total], ['24시간', S.dia], ['지금 보임', S.visibles], ['신고된 글', S.denunciados], ['숨긴 글', S.ocultos], ['봇 구독자', S.bot.suscriptos], ['오늘 알림', S.bot.hoy], ['새 제보', S.erroresNuevos]]) {
+    const d = el('div'); d.append(el('dt', k), el('dd', Number(v || 0).toLocaleString('ko-KR'))); $('sum').append(d);
+  }
+}
+const STATE = { visible: ['지금 보임', 'v'], vencido: ['기간 지남', 'g'], denuncias: ['신고로 숨김', 'x'], admin: ['관리자가 숨김', 'x'] };
+// 번역기에 보낼 때는 전화번호와 메일을 가린다.
+const safe = s => s.replace(/\S+@\S+/g, '•••').replace(/\+?\d(?:[\s().-]*\d){6,}/g, '•••');
+const translate = txt => el('a', '한국어로 번역', { className: 'b', target: '_blank', rel: 'noopener noreferrer', href: 'https://translate.google.com/?sl=auto&tl=ko&op=translate&text=' + encodeURIComponent(safe(txt)) });
+function act(ids, accion, done, path = 'mensajes') {
+  const report = path === 'errores', n = ids.length, many = report ? '이 제보를' : n > 1 ? `글 ${n}개를` : '이 글을';
+  const go = () => run(async () => {
+    let k = 0;
+    try { for (let i = 0; i < n; i += 50) k += (await api(path, { ids: ids.slice(i, i + 50), accion })).n; } catch (e) { if (!k) throw e; }
+    if (k < n) return `${n}개 가운데 ${k}개를 처리한 것까지 확인했습니다. 나머지는 목록에서 확인해 주세요.`;
+  }, done || { ocultar: '숨겼습니다. 방문자 화면에서는 보통 1~2분 안에 사라지고, 이전 글까지 펼쳐 둔 화면에는 몇 분 더 남을 수 있습니다.', mostrar: '되살렸습니다. 게시 기간이 지난 글은 방문자에게 보이지 않습니다.', borrar: '삭제했습니다. 방문자 화면에서는 보통 1~2분 안에 사라지고, 이전 글까지 펼쳐 둔 화면에는 몇 분 더 남을 수 있습니다.' }[accion]);
+  if (accion !== 'borrar') return go();
+  ask(`${many} 삭제할까요?`, report ? '삭제한 제보는 복구할 수 없습니다.' : '글과 신고 기록이 완전히 지워지고 되돌릴 수 없습니다. 나중에 다시 볼 수도 있으면 숨기기를 쓰세요.', [['삭제', 1, 'no']]).then(v => v && go());
+}
+function block(p) {
+  ask('이 글쓴이의 글쓰기를 막을까요?', `${p.ip}에서 새 글을 쓸 수 없게 됩니다. 이미 올린 글은 그대로 있습니다. 휴대폰 통신사는 여러 사람이 IP 하나를 같이 쓰기도 해서 다른 사람이 함께 막힐 수 있습니다.`, [['1일 막기', 1], ['7일 막기', 7], ['30일 막기', 30]])
+    .then(dias => dias && run(() => api('bloqueos', { post: p.id, dias }), `${dias}일 동안 막았습니다. 설정에서 풀 수 있습니다.`));
+}
+function card(p) {
+  const a = el('article'), hd = el('label', null, { className: 'hd' }), box = el('input', null, { type: 'checkbox', checked: picked.has(p.id) }), info = el('span'), [st, cls] = STATE[p.estado] || [p.estado, 'g'];
+  box.setAttribute('aria-label', `${p.name}의 글 선택, ${when(p.at)}`); box.onchange = () => { box.checked ? picked.add(p.id) : picked.delete(p.id); bulk(); };
+  info.append(el('span', st, { className: 'tag ' + cls })); if (p.reports) info.append(el('span', `신고 ${p.reports}`, { className: 'tag w' })); if (p.bloqueado) info.append(el('span', '글쓰기 막힘', { className: 'tag x' }));
+  info.append(el('b', names.get(p.reg) || p.reg), el('small', `${when(p.at)}, ${p.name}${p.place ? ', ' + p.place : ''}`)); hd.append(box, info);
+  const d = el('details'), where = [p.city, p.region, p.country].filter(Boolean).join(', ');
+  d.append(el('summary', '글쓴이 정보'), el('small', `IP: ${p.ip || '기록 없음'}`), el('small', `추정 위치: ${where || '기록 없음'}`), el('small', `통신사: ${p.isp || '기록 없음'}`), el('small', `보던 화면 언어: ${{ es: '스페인어', en: '영어', pt: '포르투갈어', ko: '한국어' }[p.lang] || p.lang || '기록 없음'}`));
+  const r = el('div', null, { className: 'row' }), add = (t, f, c = '') => r.append(el('button', t, { type: 'button', className: c, onclick: f }));
+  if (p.estado === 'visible' || p.estado === 'vencido') add('숨기기', () => act([p.id], 'ocultar')); else add('되살리기', () => act([p.id], 'mostrar'));
+  if (p.reports && !p.ok && p.estado === 'visible') add('문제없음', () => act([p.id], 'mostrar', '문제없는 글로 표시했습니다. 신고가 더 들어와도 저절로 숨겨지지 않습니다.'));
+  add('삭제', () => act([p.id], 'borrar'), 'no');
+  r.append(translate(p.txt));
+  if (p.ip) { if (!p.bloqueado) add('글쓴이 막기', () => block(p)); add('같은 IP 글 보기', () => { $('estado').value = 'todos'; $('zona').value = ''; $('q').value = p.ip; run(null, '같은 IP에서 쓴 글입니다.'); }); }
+  a.append(hd, el('p', p.txt, { className: 't', lang: p.lang || 'es' }), r, d); return a;
+}
+function bulk() { $('bulk').hidden = !picked.size; $('bn').textContent = `${picked.size}개 선택함`; }
+function drawPosts() {
+  $('plist').textContent = ''; const any = $('estado').value !== 'todos' || $('zona').value || $('q').value.trim();
+  if (!rows.length) $('plist').append(el('p', any ? '조건에 맞는 글이 없습니다.' : '아직 올라온 글이 없습니다.', { className: 'box' }));
+  else $('plist').append(...rows.map(card));
+  $('more').hidden = !next; bulk();
+}
+const topics = { nivel: '강 수위', lluvia: '비·기온·경보', ruta: '도로 통제', refugio: '대피소·침수 동네', telefono: '전화번호', noticia: '뉴스·SNS', otro: '기타' };
+const screens = {
+  home: ['홈', ''], level: ['수위', 'nivel'], rain: ['비', 'lluvia'], heat: ['폭염과 가뭄', 'calor-y-sequia'],
+  map: ['지도', 'mapa'], evac: ['대피', 'evacuacion'], news: ['뉴스', 'noticias'], board: ['게시판', 'muro'],
+  areas: ['지역 목록', 'zonas'], compare: ['지역 비교', 'comparar'], sources: ['자료 출처', 'info'], versions: ['버전 기록', 'versiones']
+};
+function reportCard(p) {
+  const a = el('article'), r = el('div', null, { className: 'row' }), [screen, slug] = screens[p.sec];
+  const zone = p.reg && !['areas', 'compare', 'sources', 'versions'].includes(p.sec) ? p.reg + '/' : '';
+  const href = '/es/' + zone + (slug ? slug + '/' : zone ? '' : '?todo=1');
+  const change = (accion, done) => () => act([p.id], accion, done, 'errores');
+  a.append(el('span', p.visto ? '확인함' : '새 제보', { className: p.visto ? 'tag g' : 'tag w' }),
+    el('b', [topics[p.tema], names.get(p.reg) || p.reg, '화면: ' + screen].join(' · ')), el('small', when(p.at)),
+    el('p', p.txt, { className: 't', lang: p.lang || 'es' }),
+    el('small', [p.city, p.country, 'IP: ' + (p.ip || '기록 없음')].filter(Boolean).join(' · ')), r);
+  r.append(p.visto ? el('button', '다시 새 제보로', { onclick: change('nuevo', '새 제보로 표시했습니다.') }) :
+    el('button', '확인함', { onclick: change('visto', '제보를 확인했습니다.') }),
+    el('button', '삭제', { className: 'no', onclick: change('borrar', '제보를 삭제했습니다.') }),
+    translate(p.txt), el('a', '해당 화면 열기', { className: 'b', target: '_blank', rel: 'noopener noreferrer', href }));
+  return a;
+}
+let reportNext = null;
+async function loadReports(more = false) {
+  const path = 'errores?estado=' + $('filter').value, list = $('elist');
+  if (!more) { list.textContent = ''; $('older').hidden = true; }
+  const page = await api(path + (more ? '&antes=' + reportNext : ''));
+  list.append(...page.errores.map(reportCard));
+  if (!list.childElementCount) list.append(el('p', '표시할 제보가 없습니다.', { className: 'box' }));
+  reportNext = page.next; $('older').hidden = !page.more;
+}
+async function refreshReports() {
+  await loadReports(); S = await api('resumen'); drawSum(); drawTg();
+}
+// El enlace vale 10 minutos y una sola vez: vive solo en esta pantalla y se quita al vencer o al salir.
+let tgLink = null, tgTimer;
+function dropLink() { tgLink = null; clearTimeout(tgTimer); }
+function drawTg() {
+  const on = S.telegram?.desde, b = $('tgb'); if (on || tgLink?.hasta <= Date.now()) dropLink();
+  $('tgt').textContent = '새 제보 텔레그램 알림: ' + (on ? '켜짐' : tgLink ? '연결 중' : '꺼짐'); b.textContent = '';
+  $('tgs').textContent = on ? `${when(on)}에 연결했습니다. 새 제보가 있는지 1분마다 확인해 알려 드립니다. 밤 11시부터 아침 8시까지는 소리 없이 옵니다.`
+    : tgLink ? '10분 안에 「텔레그램 열기」를 누르고, 텔레그램에서 「시작(INICIAR)」을 눌러 주세요. 이 주소로 연결한 사람이 알림을 받으니 다른 사람에게 보내지 마세요.'
+    : '켜 두면 새 제보가 왔을 때 지금 쓰는 봇으로 알려 드립니다. 제보 내용은 보내지 않고, 어느 지역의 무엇인지만 알립니다.';
+  if (on) b.append(el('button', '알림 끄기', { onclick: () => run(async () => { await api('telegram', { accion: 'quitar' }); S.telegram = null; drawTg(); }, '텔레그램 알림을 껐습니다.', null) }));
+  else if (tgLink) b.append(el('a', '텔레그램 열기', { className: 'b', target: '_blank', rel: 'noopener noreferrer', href: tgLink.url }), el('button', '연결됐는지 확인', { onclick: checkTg }));
+  else b.append(el('button', '텔레그램 연결', { onclick: () => run(newLink, '연결할 준비가 됐습니다. 「텔레그램 열기」를 눌러 주세요.', null) }));
+}
+// Con el reloj de este aparato y desde antes de pedirlo: nunca vence después que en el servidor.
+async function newLink() {
+  const hasta = Date.now() + 6e5, { url } = await api('telegram', { accion: 'enlazar' });
+  dropLink(); tgLink = { url, hasta }; tgTimer = setTimeout(() => { if (token) drawTg(); }, hasta - Date.now() + 50); drawTg();
+}
+// Solo cambia este recuadro: la lista que se está leyendo queda como estaba.
+const checkTg = () => run(async () => {
+  const had = tgLink; drawTg(); S = await api('resumen'); drawSum(); drawTg();
+  return S.telegram?.desde ? '' : had && !tgLink ? '연결 주소가 만료됐습니다. 「텔레그램 연결」을 다시 눌러 주세요.' : '아직 연결되지 않았습니다. 텔레그램에서 「시작」을 눌렀는지 확인해 주세요.';
+}, '텔레그램 알림이 켜졌습니다.', null);
+// Al volver de Telegram se comprueba solo.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token && tgLink && tab === 'reports') checkTg(); });
+$('filter').onchange = () => run(null, '', loadReports);
+$('older').onclick = () => run(null, '', () => loadReports(true));
+function drawNotes(list) {
+  $('list').textContent = ''; if (!list.length) $('list').append(el('p', '게시 중인 공지가 없습니다.', { className: 'box' }));
+  for (const { id, reg, txt, until } of list) {
+    const c = el('article'), r = el('div', null, { className: 'row' });
+    r.append(el('button', '삭제', { className: 'no', onclick: () => ask('이 공지를 삭제할까요?', '방문자 화면에서는 1~2분 안에 사라집니다.', [['삭제', 1, 'no']]).then(v => v && run(() => api(`avisos/${id}/borrar`, {}), '공지를 삭제했습니다.')) }));
+    c.append(el('b', names.get(reg) || reg), el('small', new Date(until).toLocaleString('ko-KR') + '까지'), el('p', txt, { className: 't' }), r); $('list').append(c);
+  }
+}
+function drawWords() {
+  const kept = [...document.querySelectorAll('#wlists details')].map(d => d.open); $('wlists').textContent = '';
+  [['word', '욕설, 비하, 광고, 위협'], ['money', '돈을 보내 달라는 말']].forEach(([lista, title], i) => {
+    const all = S.palabras[lista], own = all.filter(x => x.propia), base = all.filter(x => !x.propia), off = base.filter(x => !x.activa).length;
+    const set = (palabra, activa, done) => run(() => api('palabras', { lista, palabra, activa }), done);
+    const f = el('form'), l = el('label', '새 금지어'), inp = el('input', null, { maxLength: 40, required: true, autocapitalize: 'none', autocomplete: 'off' }), row = el('div', null, { className: 'find' });
+    l.append(inp); row.append(l, el('button', '추가')); f.append(el('b', title), row, el('small', '끝에 *를 붙이면 그 말로 시작하는 단어를 모두 막습니다. 예: apuesta*는 apuestas도 막습니다.'));
+    f.onsubmit = e => { e.preventDefault(); set(inp.value.trim(), true, `「${inp.value.trim()}」을(를) 금지어에 넣었습니다.`); };
+    if (own.length) { const c = el('div', null, { className: 'chips row' }); for (const x of own) { const b = el('button', null, { type: 'button', onclick: () => ask(`「${x.w}」을(를) 뺄까요?`, '다음 글부터 이 말을 쓸 수 있게 됩니다.', [['빼기', 1, 'no']]).then(v => v && set(x.w, false, '금지어에서 뺐습니다.')) }); b.append(el('b', x.w), ' ✕'); b.setAttribute('aria-label', x.w + ' 빼기'); c.append(b); } f.append(el('small', '직접 넣은 말', { className: 'row' }), c); }
+    const d = el('details', null, { open: !!kept[i] }), c = el('div', null, { className: 'chips' });
+    for (const x of base) { const b = el('button', null, { type: 'button', className: x.activa ? '' : 'off', onclick: () => x.activa ? ask(`「${x.w}」을(를) 끌까요?`, `뜻: ${MEAN.get(x.w) || '설명 없음'}. 다음 글부터 이 말을 쓸 수 있게 됩니다.`, [['끄기', 1, 'no']]).then(v => v && set(x.w, false, '금지어를 껐습니다.')) : set(x.w, true, '금지어를 다시 켰습니다.') }); b.append(el('b', x.w), el('small', (MEAN.get(x.w) || '') + (x.activa ? '' : ' (꺼짐)'))); c.append(b); }
+    d.append(el('summary', `기본 금지어 ${base.length}개 보기${off ? ` (${off}개 꺼짐)` : ''}`), c); f.append(d); $('wlists').append(f);
+  });
+}
+function drawSet() {
+  $('plazo').value = S.horas; $('cst').textContent = S.cerrado ? '게시판: 닫힘 (새 글을 받지 않습니다)' : '게시판: 열림'; $('close').textContent = S.cerrado ? '게시판 다시 열기' : '게시판 잠시 닫기'; $('close').className = S.cerrado ? '' : 'no';
+  $('blist').textContent = ''; if (!S.bloqueos.length) $('blist').append(el('p', '막은 사람이 없습니다. 글 목록에서 「글쓴이 막기」로 막을 수 있습니다.', { className: 'box' }));
+  for (const b of S.bloqueos) {
+    const c = el('article'), r = el('div', null, { className: 'row' }); r.append(el('button', '풀기', { onclick: () => run(() => api('bloqueos', { red: b.red, dias: 0 }), '막기를 풀었습니다.') }));
+    c.append(el('b', b.red), el('small', new Date(b.until).toLocaleString('ko-KR') + '까지'), el('p', b.nota, { className: 't' }), r); $('blist').append(c);
+  }
+}
+$('login').onsubmit = e => { e.preventDefault(); token = encodeURIComponent($('pw').value); $('pw').value = ''; run(); };
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => { say(''); show(b.dataset.t); if (tab === 'reports') run(null, '', refreshReports); };
+$('find').onsubmit = e => { e.preventDefault(); run(); };
+$('estado').onchange = $('zona').onchange = () => run();
+$('more').onclick = () => run(null, '', async () => { const m = await api(asked + '&antes=' + next); rows.push(...m.mensajes); next = m.sigue; drawPosts(); });
+for (const b of document.querySelectorAll('#bulk button')) b.onclick = () => { const a = b.dataset.a, hid = p => p.estado === 'denuncias' || p.estado === 'admin', ids = [...picked].filter(id => a !== 'mostrar' || rows.some(p => p.id === id && hid(p)));
+  if (a) ids.length ? act(ids, a) : say('선택한 글 가운데 숨긴 글이 없습니다.'); else { picked.clear(); drawPosts(); } };
+$('create').onsubmit = e => { e.preventDefault(); run(async () => { await api('avisos', { reg: $('reg').value, txt: $('txt').value, horas: Number($('hours').value) }); $('txt').value = ''; }, '공지를 올렸습니다.'); };
+$('keep').onsubmit = e => { e.preventDefault(); run(() => api('plazo', { horas: Number($('plazo').value) }), '글이 보이는 기간을 저장했습니다.'); };
+$('close').onclick = () => { const cerrado = !S.cerrado, go = () => run(() => api('cerrado', { cerrado }), cerrado ? '게시판을 닫았습니다.' : '게시판을 다시 열었습니다.'); cerrado ? ask('게시판을 잠시 닫을까요?', '모든 지역에서 새 글을 쓸 수 없게 됩니다. 다시 열 때까지 계속됩니다.', [['닫기', 1, 'no']]).then(v => v && go()) : go(); };
+</script>
+</html>

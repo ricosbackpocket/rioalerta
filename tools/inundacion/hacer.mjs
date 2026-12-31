@@ -1,0 +1,20 @@
+// node tools/inundacion/hacer.mjs <carpeta con los datos> → config/agua/formosa.txt, formosa-sin.txt y formosa.json
+import { mkdirSync, writeFileSync } from 'node:fs'; import { Worker } from 'node:worker_threads'; import { fileURLToPath } from 'node:url'; import { M, superficie, geo, pctl, celdas, ladoArgentino, ESC, TOPE, letra } from './modelo.mjs'; import { carga, json } from './datos.mjs';
+const DIR = process.argv[2], OUT = fileURLToPath(new URL('../../config/agua/', import.meta.url)), { W, H } = M, N = W * H, K = 40, d = await carga(DIR), con = superficie(d), { en, borde } = ladoArgentino(d.frontera);
+const A = [], B = []; await Promise.all([0, 1, 2, 3].map(j => new Promise((ok, no) => { const w = new Worker(new URL('./ensamble.mjs', import.meta.url), { workerData: { d, ks: Array.from({ length: K / 4 }, (_, i) => i * 4 + j) } }); w.on('message', ([k, a, b]) => { A[k] = a; B[k] = b; }); w.on('error', no); w.on('exit', ok); })));
+// Mediana de las 40 corridas en cada punto, en centímetros
+const mediana = E => { const o = new Float32Array(N), v = new Int16Array(K); for (let i = 0; i < N; i++) { for (let k = 0; k < K; k++) v[k] = E[k][i]; v.sort(); o[i] = (v[19] + v[20]) / 2; } return o; }, medio = mediana(A), sin = mediana(B);
+// Barrios: a qué altura del puerto el agua cubre el 5 % ("empieza") y la mitad. El valor central se cuenta sobre los escalones que se dibujan, para que la lista y el mapa digan lo mismo; el rango sale de las corridas.
+const F = json(DIR + '/barrios_formosa_capital.geojson').features, C = celdas(F, con.tipo), ord = (h, l) => Float32Array.from(l, i => h[i]).sort(), m2 = x => Math.min(30, Math.round(x) / 100), barrios = [], esc = x => ESC.find(q => x <= q) ?? 30000;
+// Primera altura del mapa con la que se moja al menos esa parte del barrio; más allá del mapa, el valor calculado
+const cubre = (h, l, q) => { const v = ord(h, l), x = esc(v[Math.ceil(q * v.length - 1e-9) - 1]); return x <= TOPE * 100 ? x : Math.max(TOPE * 100 + 1, pctl(v, q)); };
+F.forEach((f, k) => { const l = C[k], p = f.properties; if (l.length < 5) return console.log('sin celdas', p.nombre); const E = A.map(h => ord(h, l)), e = q => { const v = E.map(a => pctl(a, q)).sort((a, b) => a - b), m = cubre(medio, l, q); return [m2(Math.min(m, pctl(v, .1))), m2(m), m2(Math.max(m, pctl(v, .9)))]; };
+  const b = { n: p.nombre, lat: +p.label_lat.toFixed(5), lon: +p.label_lon.toFixed(5), ini: e(.05), mitad: e(.5), sin: m2(cubre(sin, l, .05)), ha: +(l.length * M.rx * M.ry / 1e4).toFixed(1) }; if (E.filter(a => pctl(a, .05) <= TOPE * 100).length >= K / 10) barrios.push(b); else console.log('no se moja con', TOPE, 'm:', b.n, b.ini.join('/')); });
+barrios.sort((a, b) => a.ini[1] - b.ini[1]);
+// El mapa sale en la misma malla del cálculo (UTM), una letra por punto; la página lo ubica por sus cuatro esquinas.
+const T = Array.from({ length: TOPE * 200 + 1 }, (_, x) => letra(x / 2)), l1 = h => T[Math.min(TOPE * 200 + 1, Math.ceil(h * 2))] || '!'; let a = '', s = ''; for (let i = 0; i < N; i++) { if (!en[i]) { a += '!'; s += '!'; continue; } const x = l1(medio[i]), y = l1(sin[i]); a += x; s += y !== '!' && (x === '!' || y < x) ? y : '!'; }
+// La segunda capa solo guarda los puntos que hoy frenan las defensas y las avenidas altas: con qué altura se mojarían sin ellas.
+mkdirSync(OUT, { recursive: true }); writeFileSync(OUT + 'formosa.txt', a); writeFileSync(OUT + 'formosa-sin.txt', s);
+const esq = [[M.west, M.north], [M.east, M.north], [M.east, M.south], [M.west, M.south]].map(p => geo(...p).map(x => +x.toFixed(6))), LIM = [0, 1].map(k => [Math.min(...esq.map(p => p[k])), Math.max(...esq.map(p => p[k]))]); writeFileSync(OUT + 'formosa.json', JSON.stringify({ esq, borde: borde.map(p => geo(...p).map((x, k) => Math.max(LIM[k][0], Math.min(LIM[k][1], +x.toFixed(6))))), w: W, h: H, esc: ESC.map(x => x / 100), barrios }));
+if (process.env.PRUEBA) for (const [n, x] of [['medio', medio], ['sin', sin]]) writeFileSync(`${process.env.PRUEBA}/${n}.f32`, Buffer.from(x.buffer));
+console.log('escalones', ESC.length, 'barrios', barrios.length, 'frenados', [...s].reduce((n, c) => n + (c !== '!'), 0));

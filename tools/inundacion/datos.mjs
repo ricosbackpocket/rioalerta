@@ -1,0 +1,5 @@
+import { readFileSync } from 'node:fs'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+// geotiff se instala aparte (no hace falta para el sitio): GEOTIFF=carpeta con node_modules
+export async function tif(f) { const req = createRequire(pathToFileURL((process.env.GEOTIFF || process.cwd()) + '/x.js')), { fromArrayBuffer } = await import(pathToFileURL(req.resolve('geotiff')).href), b = readFileSync(f), im = await (await fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))).getImage(); return { v: (await im.readRasters())[0], w: im.getWidth(), h: im.getHeight(), box: im.getBoundingBox() }; }
+export const json = f => JSON.parse(readFileSync(f, 'utf8'));
+export async function carga(dir) { const [t, e] = await Promise.all([tif(dir + '/utm_terreno_laser.tif'), tif(dir + '/utm_error_terreno.tif')]); return { dem: t.v, sig: e.v, aud: json(dir + '/auditoria_defensas_ciudad.json'), av: json(dir + '/avenidas_elevadas.json'), frontera: json(dir + '/frontera.json').linea }; }

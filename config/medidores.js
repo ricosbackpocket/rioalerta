@@ -1,0 +1,86 @@
+// Medidores oficiales que no están en ninguna de nuestras ciudades: cada uno tiene su página y se puede seguir por Telegram.
+// Salen de config/estaciones.json (la misma clave id). No están los automáticos sin niveles oficiales (cambian varias veces por hora),
+// los de aguas subterráneas ni los que ya son el medidor de una ciudad. test/medidores.test.mjs compara esta lista con la otra.
+// a, e: niveles de alerta y de evacuación que publica la fuente (en Paraguay, alerta y crítico). marea: el nivel sube y baja con la marea,
+// así que solo se avisa cuando pasa un nivel oficial. horas: publica varias mediciones por día; las demás, una.
+// El slug lleva est- adelante: así nunca se confunde con el de una ciudad (San Javier, Buenos Aires, Rosario).
+
+export const MEDIDORES = [
+  { id: 'ina:8', slug: 'est-andresito', name: 'Andresito', river: 'Iguazú', cc: 'AR', prov: 'Misiones', lat: -25.5833, lon: -53.9833, a: 10.5, e: 13.5 },
+  { id: 'ina:10', slug: 'est-puerto-libertad', name: 'Puerto Libertad', river: 'Paraná', cc: 'AR', prov: 'Misiones', lat: -25.9167, lon: -54.6211, a: 29, e: 31 },
+  { id: 'ina:11', slug: 'est-eldorado', name: 'Eldorado', river: 'Paraná', cc: 'AR', prov: 'Misiones', lat: -26.3833, lon: -54.7, a: 23, e: 25 },
+  { id: 'ina:12', slug: 'est-libertador', name: 'Libertador', river: 'Paraná', cc: 'AR', prov: 'Misiones', lat: -26.8, lon: -55.0333, a: 14.5, e: 15.5 },
+  { id: 'ina:13', slug: 'est-santa-ana', name: 'Santa Ana', river: 'Paraná', cc: 'AR', prov: 'Misiones', lat: -27.3351, lon: -55.5884, a: 9.3, e: 9.8 },
+  { id: 'ina:60', slug: 'est-pepiri-mini', name: 'Pepirí Miní', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -27.1537, lon: -53.9331 },
+  { id: 'ina:61', slug: 'est-el-soberbio', name: 'El Soberbio', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -27.3, lon: -54.2 },
+  { id: 'ina:63', slug: 'est-alba-posse', name: 'Alba Posse', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -27.572, lon: -54.6785 },
+  { id: 'ina:64', slug: 'est-panambi', name: 'Panambí', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -27.7306, lon: -54.913 },
+  { id: 'ina:65', slug: 'est-san-javier-misiones', name: 'San Javier', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -27.8833, lon: -55.1333, a: 8, e: 10 },
+  { id: 'ina:66', slug: 'est-puerto-concepcion', name: 'Puerto Concepción', river: 'Uruguay', cc: 'AR', prov: 'Misiones', lat: -28.1192, lon: -55.5814, a: 15.5, e: 16.5 },
+  { id: 'ina:16', slug: 'est-ita-ibate', name: 'Itá Ibaté', river: 'Paraná', cc: 'AR', prov: 'Corrientes', lat: -27.4234, lon: -57.3333, a: 7, e: 7.5 },
+  { id: 'ina:21', slug: 'est-empedrado', name: 'Empedrado', river: 'Paraná', cc: 'AR', prov: 'Corrientes', lat: -27.9541, lon: -58.8185, a: 6.5, e: 6.7 },
+  { id: 'ina:67', slug: 'est-garruchos', name: 'Garruchos', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -28.1833, lon: -55.65, a: 12, e: 14 },
+  { id: 'ina:68', slug: 'est-santo-tome', name: 'Santo Tomé', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -28.55, lon: -56.0333, a: 11.5, e: 12.5 },
+  { id: 'ina:69', slug: 'est-alvear', name: 'Alvear', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -29.1, lon: -56.55, a: 9.5, e: 11 },
+  { id: 'ina:70', slug: 'est-la-cruz', name: 'La Cruz', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -29.1806, lon: -56.634, a: 9.5, e: 11.5 },
+  { id: 'ina:71', slug: 'est-yapeyu', name: 'Yapeyú', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -29.47, lon: -56.8107, a: 9.5, e: 10.5 },
+  { id: 'ina:72', slug: 'est-paso-de-los-libres', name: 'Paso de los Libres', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -29.7167, lon: -57.0833, a: 7.5, e: 8.5 },
+  { id: 'ina:73', slug: 'est-bonpland', name: 'Bonpland', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -29.8727, lon: -57.3329, a: 7.9, e: 10.8 },
+  { id: 'ina:74', slug: 'est-monte-caseros', name: 'Monte Caseros', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -30.25, lon: -57.6333, a: 7.5, e: 8.5 },
+  { id: 'ina:75', slug: 'est-mocoreta', name: 'Mocoretá', river: 'Uruguay', cc: 'AR', prov: 'Corrientes', lat: -30.7157, lon: -57.8178, a: 10.3, e: 12 },
+  { id: 'ina:27', slug: 'est-santa-elena', name: 'Santa Elena', river: 'Paraná', cc: 'AR', prov: 'Entre Ríos', lat: -30.95, lon: -59.7833, a: 6.9, e: 7.25 },
+  { id: 'ina:28', slug: 'est-hernandarias', name: 'Hernandarias', river: 'Paraná', cc: 'AR', prov: 'Entre Ríos', lat: -31.2265, lon: -59.9919, a: 5.5, e: 6 },
+  { id: 'ina:18621', slug: 'est-federacion', name: 'Federación (embalse)', river: 'Uruguay', cc: 'AR', prov: 'Entre Ríos', lat: -30.9949, lon: -57.8993 },
+  { id: 'ina:82', slug: 'est-campichuelo', name: 'Campichuelo', river: 'Uruguay', cc: 'AR', prov: 'Entre Ríos', lat: -32.701, lon: -58.1834, a: 5.3, e: 6.3 },
+  { id: 'ina:84', slug: 'est-boca-gualeguaychu', name: 'Boca Gualeguaychú', river: 'Uruguay', cc: 'AR', prov: 'Entre Ríos', lat: -33.0667, lon: -58.4167, a: 2.9, e: 3.1 },
+  { id: 'ina:46', slug: 'est-puerto-ruiz', name: 'Puerto Ruiz', river: 'Gualeguay', cc: 'AR', prov: 'Entre Ríos', lat: -33.2167, lon: -59.3667, a: 4.5, e: 5 },
+  { id: 'ina:45', slug: 'est-ibicuy', name: 'Ibicuy', river: 'Paraná Ibicuy', cc: 'AR', prov: 'Entre Ríos', lat: -33.762, lon: -59.1801, a: 2, e: 2.3 },
+  { id: 'ina:43', slug: 'est-villa-paranacito', name: 'Villa Paranacito', river: 'La Tinta', cc: 'AR', prov: 'Entre Ríos', lat: -33.7, lon: -58.65, a: 2.3, e: 2.6 },
+  { id: 'ina:44', slug: 'est-canal-nuevo', name: 'Canal Nuevo', river: 'Canal Gafotre', cc: 'AR', prov: 'Entre Ríos', lat: -33.8627, lon: -58.6604, a: 2.85, e: 3 },
+  { id: 'ina:48', slug: 'est-guazucito', name: 'Guazucito', river: 'Paraná Guazú', cc: 'AR', prov: 'Entre Ríos', lat: -34.0167, lon: -58.4, a: 2.2, e: 2.4 },
+  { id: 'ina:105', slug: 'est-tostado', name: 'Tostado', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -29.2752, lon: -61.7439, a: 4 },
+  { id: 'ina:174', slug: 'est-san-justo', name: 'San Justo (RP 2)', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -30.744, lon: -60.6242, a: 9 },
+  { id: 'ina:175', slug: 'est-emilia', name: 'Emilia (RP 62)', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -31.0429, lon: -60.841, a: 4.5 },
+  { id: 'ina:3045', slug: 'est-cululu', name: 'Cululú (RP 50)', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -31.2545, lon: -60.8878, a: 4 },
+  { id: 'ina:103', slug: 'est-recreo', name: 'Recreo (RP 70)', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -31.4912, lon: -60.7806, a: 4.7 },
+  { id: 'ina:3044', slug: 'est-santo-tome-santa-fe', name: 'Santo Tomé', river: 'Salado', cc: 'AR', prov: 'Santa Fe', lat: -31.6676, lon: -60.7522, a: 4.7 },
+  { id: 'ina:33', slug: 'est-san-lorenzo', name: 'San Lorenzo', river: 'Paraná', cc: 'AR', prov: 'Santa Fe', lat: -32.7336, lon: -60.7257, a: 5.2, e: 5.7 },
+  { id: 'ina:35', slug: 'est-villa-constitucion', name: 'Villa Constitución', river: 'Paraná', cc: 'AR', prov: 'Santa Fe', lat: -33.2354, lon: -60.3091, a: 4, e: 4.5 },
+  { id: 'ina:39', slug: 'est-baradero', name: 'Baradero', river: 'Baradero', cc: 'AR', prov: 'Buenos Aires', lat: -33.8007, lon: -59.4956, a: 2.7, e: 3.1 },
+  { id: 'ina:41', slug: 'est-campana', name: 'Campana', river: 'Paraná de las Palmas', cc: 'AR', prov: 'Buenos Aires', lat: -34.1556, lon: -58.9582, a: 2.2, e: 2.45, marea: 1 },
+  { id: 'ina:42', slug: 'est-escobar', name: 'Escobar', river: 'Paraná de las Palmas', cc: 'AR', prov: 'Buenos Aires', lat: -34.3, lon: -58.7333, a: 3, e: 3.5, marea: 1 },
+  { id: 'ina:50', slug: 'est-dique-lujan', name: 'Dique Luján', river: 'Luján', cc: 'AR', prov: 'Buenos Aires', lat: -34.3516, lon: -58.6861, a: 2.3, e: 2.8, marea: 1 },
+  { id: 'ina:51', slug: 'est-chana-mini', name: 'Chaná Miní', river: 'Chaná', cc: 'AR', prov: 'Buenos Aires', lat: -34.2, lon: -58.4833, a: 3.2, e: 3.8, marea: 1 },
+  { id: 'ina:52', slug: 'est-san-fernando', name: 'San Fernando', river: 'Luján', cc: 'AR', prov: 'Buenos Aires', lat: -34.4333, lon: -58.55, a: 3, e: 3.5, marea: 1, horas: 1 },
+  { id: 'ina:53', slug: 'est-san-isidro', name: 'San Isidro', river: 'Río de la Plata', cc: 'AR', prov: 'Buenos Aires', lat: -34.4572, lon: -58.5072, a: 3, e: 3.5, marea: 1 },
+  { id: 'ina:54', slug: 'est-olivos', name: 'Olivos', river: 'Río de la Plata', cc: 'AR', prov: 'Buenos Aires', lat: -34.5067, lon: -58.4759, a: 3, e: 3.8, marea: 1 },
+  { id: 'ina:85', slug: 'est-buenos-aires', name: 'Buenos Aires', river: 'Río de la Plata', cc: 'AR', prov: 'Buenos Aires', lat: -34.5611, lon: -58.3993, a: 3.3, e: 3.9, marea: 1, horas: 1 },
+  { id: 'ina:86', slug: 'est-la-plata', name: 'La Plata', river: 'Río de la Plata', cc: 'AR', prov: 'Buenos Aires', lat: -34.8242, lon: -57.8735, a: 2.5, e: 2.8, marea: 1 },
+  { id: 'ina:47', slug: 'est-martin-garcia', name: 'Martín García', river: 'Río de la Plata', cc: 'AR', prov: 'Buenos Aires', lat: -34.1903, lon: -58.253, a: 2.5, e: 5, marea: 1 },
+  { id: 'sia:6', slug: 'est-bahia-negra', name: 'Bahía Negra', river: 'Paraguay', cc: 'PY', prov: 'Alto Paraguay', lat: -20.227, lon: -58.3, a: 5, e: 5.5, d: 6.5 },
+  { id: 'sia:5', slug: 'est-fuerte-olimpo', name: 'Fuerte Olimpo', river: 'Paraguay', cc: 'PY', prov: 'Alto Paraguay', lat: -21.0375, lon: -57.8708 },
+  { id: 'sia:4', slug: 'est-isla-margarita', name: 'Isla Margarita', river: 'Paraguay', cc: 'PY', prov: 'Alto Paraguay', lat: -21.6246, lon: -57.9727 },
+  { id: 'sia:7', slug: 'est-vallemi', name: 'Vallemí', river: 'Paraguay', cc: 'PY', prov: 'Concepción', lat: -22.1347, lon: -58.0461 },
+  { id: 'sia:10', slug: 'est-puerto-antequera', name: 'Puerto Antequera', river: 'Paraguay', cc: 'PY', prov: 'San Pedro', lat: -24.1, lon: -57.17 },
+  { id: 'sia:9', slug: 'est-rosario', name: 'Rosario', river: 'Paraguay', cc: 'PY', prov: 'San Pedro', lat: -24.4278, lon: -57.1659 },
+  { id: 'sia:13', slug: 'est-ita-enramada', name: 'Itá Enramada', river: 'Paraguay', cc: 'PY', prov: 'Central', lat: -25.3561, lon: -57.64 },
+  { id: 'sia:14', slug: 'est-humaita', name: 'Humaitá', river: 'Paraguay', cc: 'PY', prov: 'Ñeembucú', lat: -27.07, lon: -58.5022 },
+  { id: 'sia:22', slug: 'est-paso-de-patria', name: 'Paso de Patria', river: 'Paraná', cc: 'PY', prov: 'Ñeembucú', lat: -27.25, lon: -58.55 },
+  { id: 'sia:21', slug: 'est-ita-piru', name: 'Itá Pirú', river: 'Paraná', cc: 'PY', prov: 'Ñeembucú', lat: -27.2879, lon: -58.5679 },
+  { id: 'sia:18', slug: 'est-salto-del-guaira', name: 'Salto del Guairá', river: 'Paraná', cc: 'PY', prov: 'Canindeyú', lat: -24.032, lon: -54.353 },
+  { id: 'sia:27', slug: 'est-san-cosme-y-damian', name: 'San Cosme y Damián', river: 'Paraná', cc: 'PY', prov: 'Itapúa', lat: -27.305, lon: -56.35 },
+  { id: 'sia:23', slug: 'est-ayolas', name: 'Ayolas', river: 'Paraná', cc: 'PY', prov: 'Misiones', lat: -27.31, lon: -56.94 },
+  { id: 'sia:24', slug: 'est-panchito-lopez', name: 'Panchito López', river: 'Paraná', cc: 'PY', prov: 'Misiones', lat: -27.3896, lon: -57.289 },
+  { id: 'sia:38', slug: 'est-villa-florida', name: 'Villa Florida', river: 'Tebicuary', cc: 'PY', prov: 'Misiones', lat: -26.4034, lon: -57.1295 },
+  { id: 'sia:37', slug: 'est-yuty', name: 'Yuty', river: 'Tebicuary', cc: 'PY', prov: 'Caazapá', lat: -26.7155, lon: -56.2812 },
+  { id: 'sia:29', slug: 'est-pozo-hondo', name: 'Pozo Hondo', river: 'Pilcomayo', cc: 'PY', prov: 'Boquerón', lat: -22.4778, lon: -62.5185 },
+];
+export const MED = Object.fromEntries(MEDIDORES.map(m => [m.slug, m]));
+export const nombreDe = m => `${m.name} (${m.prov})`;
+// «Río Paraguay», pero no «Río Canal Gafotre» ni «Río Río de la Plata».
+export const rioDe = m => /^(?:Río|Canal) /.test(m.river) ? m.river : 'Río ' + m.river;
+// Desde cuántos metros de cambio en un día pedimos confirmar el dato en la fuente (no podemos saber si es un error). Sirve también para las ciudades.
+// En Misiones, el alto Uruguay y los ríos cortos de Brasil y Uruguay el agua sube varios metros en un día; con marea y viento, hasta unos 3.
+export const limiteSalto = m => m.marea ? 4 : m.cc === 'AR' && m.prov === 'Misiones' || m.river === 'Uruguay' && m.lat > -29 || !['AR', 'PY'].includes(m.cc) ? 6 : 3;
+export const RUTA = { es: 'estacion', en: 'station', pt: 'estacao', ko: 'station' };
+export const rutaDe = (m, l = 'es') => `/${l}/${RUTA[l]}/${m.slug.slice(4)}/`;

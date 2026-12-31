@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-*/
+*.sqlite*
+*.db
+*.db-*
+*.db3*
+*.sql
+!/schema.sql
+.data/seen.json
+.wrangler/
+.dev.vars*
+.raw/
+.data/latest.json
+.env*

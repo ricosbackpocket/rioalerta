@@ -1,0 +1,10 @@
+# Página pública (Cloudflare Pages): sirve dist/, /data/latest.json y el muro.
+# Publicar: node build.mjs ; npx wrangler pages deploy --branch main
+name = "mi-sitio"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mi-base"
+database_id = "00000000-0000-0000-0000-000000000000"

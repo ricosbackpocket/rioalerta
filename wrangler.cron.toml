@@ -1,0 +1,29 @@
+# Recolector: tres líneas por minuto. No tiene dirección pública.
+# Publicar: npx wrangler deploy -c wrangler.cron.toml
+name = "mi-sitio-datos"
+main = "src/cron.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["* * * * *"]
+
+# Segunda línea: el mismo programa, llamado desde src/cron.js.
+[[services]]
+binding = "B"
+service = "mi-sitio-datos"
+entrypoint = "B"
+
+[[services]]
+binding = "C"
+service = "mi-sitio-datos"
+entrypoint = "C"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mi-base"
+database_id = "00000000-0000-0000-0000-000000000000"
