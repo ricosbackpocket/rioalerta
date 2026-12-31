@@ -63,6 +63,8 @@ const regions = REGIONS.map(r => ({ ...r, limiteSalto: limiteSalto(r), bol: r.dm
 const rioPt = s => ({ Uruguay: 'Uruguai', Paraguay: 'Paraguai' })[s] || s;
 const sia = Object.fromEntries(EST.l.filter(x => x[8]?.z && x[0].startsWith('sia:')).map(x => [x[8].z, x[0]]));
 let count = 0; const urls = [], faltan = {};
+// Las estadísticas no cuentan como visita la página que llega desde el propio sitio. Si la persona venía de afuera, los saltos automáticos no mandan el origen y la página siguiente se cuenta como entrada directa.
+const ENTRADA = `if(document.referrer.indexOf(location.origin+'/')!==0){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m)}`;
 for (const [i, L] of LANGS.entries()) {
   const t = strings(L), sec = Object.fromEntries(Object.entries({ ...SECTIONS, ...PAGES }).map(([k, v]) => [k, v[i]])), country = Object.fromEntries(Object.entries(COUNTRY).map(([k, v]) => [k, v[i]]));
   out(`/a/c-${L}.${ver}.js`, 'window.C=' + JSON.stringify({ lang: L, sitSlug: SIT.slug, eventos: porIdioma(i), locale: LOCALE[L], t, sec, country, regions: L === 'pt' ? regions.map(r => ({ ...r, river: rioPt(r.river) })) : regions, steps: STEPS[L], kit: KIT[L], heatTips: HEAT[L], agencies: AGENCIES, nino: WMO_NINO, who: WHO_HEAT[L === 'es' || L === 'pt' ? 'es' : 'en'], name: NAME[L], pt: L === 'pt' ? PT : {}, mail: CONTACT, lagY: LAG_YEARS, rutas: `/a/rutas.${ver}.json`, est: `/a/est.${ver}.json`, social: X.SOCIAL, tipSrc: X.TIPS, networkSrc: X.LOCAL_PHONES.formosa[0].src }, (k, v) => k === 'ko' && L !== 'ko' ? undefined : v));
@@ -83,7 +85,7 @@ for (const [i, L] of LANGS.entries()) {
   for (const m of med) man[m.slug] = manifest(m, m.href);
   const tabs = r => ['home', ...Object.keys(SECTIONS)].filter(k => k !== 'level' || r.hasLevel);
   // Quien ya eligió su zona entra directo a ella, sin esperar que cargue la portada. Los enlaces a la portada llevan ?todo=1, así "Inicio" siempre la abre.
-  const jump = `<script>try{var z=localStorage.getItem('zona'),b=localStorage.getItem('zonaBy');if(z&&/^[a-z-]+$/.test(z)&&(b==='geo'||b==='list')&&location.pathname==='/${L}/'&&!/[?&]todo(=|&|$)/.test(location.search)){window.J=1;location.replace('/${L}/'+z+'/')}}catch(e){}</script>`;
+  const jump = `<script>try{var z=localStorage.getItem('zona'),b=localStorage.getItem('zonaBy');if(z&&/^[a-z-]+$/.test(z)&&(b==='geo'||b==='list')&&location.pathname==='/${L}/'&&!/[?&]todo(=|&|$)/.test(location.search)){window.J=1;${ENTRADA}location.replace('/${L}/'+z+'/')}}catch(e){}</script>`;
   // Los datos se piden apenas llega la página, a la par del estilo y los programas: con mala señal ahorra varios segundos.
   // Si a los 8 segundos no hay nada dibujado (los programas no llegaron), se muestran los teléfonos. app.js quita ese bloque al dibujar.
   const early = `<script>setTimeout(function f(){var e=document.getElementById('nojs');if(e){e.hidden=false;if(location.hash&&(e=document.getElementById(location.hash.slice(1))))e.scrollIntoView()}else if(document.readyState==='loading')setTimeout(f,1e3)},8e3);if(!window.J&&window.fetch){window.P=fetch('/data/latest.js',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json()});P.catch(function(){})}</script>`;
@@ -146,7 +148,8 @@ ${ciudad ? `<div class="dock"><a class="btn" href="${path(L, r, 'evac')}">${t.ca
   for (const r of regions) for (const s of tabs(r)) make(r, s);
   for (const m of med) make(m, 'est');
 }
-out('/index.html', `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${NAME.es}</title><meta property="og:title" content="${NAME.es}"><meta property="og:description" content="${esc(strings('es').tagline)}"><meta property="og:image" content="${SITE}/og/es.png"><script>let l='es';try{l=localStorage.getItem('lang')||(navigator.language||'').slice(0,2)}catch(e){}location.replace('/'+(['es','en','pt'].includes(l)?l:'es')+'/')</script><p><a href="/es/">Español</a> · <a href="/en/">English</a> · <a href="/pt/">Português</a></p></html>`);
+// Elige el idioma y pasa a esa portada.
+out('/index.html', `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${NAME.es}</title><meta property="og:title" content="${NAME.es}"><meta property="og:description" content="${esc(strings('es').tagline)}"><meta property="og:image" content="${SITE}/og/es.png"><script>let l='es';try{l=localStorage.getItem('lang')||(navigator.language||'').slice(0,2)}catch(e){}${ENTRADA}location.replace('/'+(['es','en','pt'].includes(l)?l:'es')+'/')</script><p><a href="/es/">Español</a> · <a href="/en/">English</a> · <a href="/pt/">Português</a></p></html>`);
 // Una sola 404 para cualquier ruta. Sin programa queda la versión en español.
 const { es, ...otros } = faltan;
 out('/404.html', `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(es.titulo)}</title><meta name="theme-color" content="#0a4a5c"><link rel="apple-touch-icon" href="/icon/180.png"><link rel="icon" href="/favicon.ico" sizes="192x192"><link rel="icon" href="/icon/icono.svg" type="image/svg+xml"><link rel="stylesheet" href="/a/style.${ver}.css"></head>
