@@ -5,12 +5,17 @@ import { createHash } from 'node:crypto';
 import { admin } from '../src/admin.js';
 import { webhook } from '../src/bot.js';
 import { avisarAdmin, topics, screens } from '../src/avisoadmin.js';
+import { MEDIDORES, rutaDe } from '../config/medidores.js';
 import worker from '../src/worker.js';
 import { ADMIN_PATH } from '../config/site.js';
 import { due } from '../src/collect.js';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const html = read('web/admin.html');
+// La página de un medidor pone su clave en el texto y el panel arma el enlace con ella: tiene que dar la misma dirección para todos.
+const clave = new RegExp(html.match(/p\.txt\.match\(\/(.+?)\/\)/)[1]);
+for (const m of MEDIDORES) assert.equal('/es/estacion/' + `${m.name} (${m.slug})\nLa altura no coincide`.match(clave)[1] + '/', rutaDe(m));
+assert.match(html, /'estacion\/' \+ est \+ '\/'/);
 for (const [name, labels] of Object.entries({ topics, screens })) {
   const block = html.split('const ' + name + ' = {')[1].split('};')[0];
   assert.deepEqual(labels, Object.fromEntries([...block.matchAll(/(\w+):\s*\[?'([^']+)'/g)].map(([, k, v]) => [k, v])));

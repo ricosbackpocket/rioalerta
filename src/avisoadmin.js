@@ -4,7 +4,8 @@ import { send, unlink } from './bot.js';
 export const topics = { nivel: '강 수위', lluvia: '비·기온·경보', ruta: '도로 통제', refugio: '대피소·침수 동네', telefono: '전화번호', noticia: '뉴스·SNS', otro: '기타' };
 export const screens = {
   home: '홈', level: '수위', rain: '비', heat: '폭염과 가뭄', map: '지도', evac: '대피', news: '뉴스', board: '게시판',
-  areas: '지역 목록', compare: '지역 비교', sources: '자료 출처', versions: '버전 기록'
+  areas: '지역 목록', compare: '지역 비교', sources: '자료 출처', versions: '버전 기록',
+  atlas: '강 지도', sit: '공식 현황', don: '기부할 곳'
 };
 
 function message(rows) {

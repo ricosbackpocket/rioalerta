@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { errores } from '../src/errores.js';
+import { errores, sections } from '../src/errores.js';
 import worker from '../src/worker.js';
 import { ADMIN_PATH } from '../config/site.js';
+import { PAGES, SECTIONS } from '../config/i18n.js';
 
 const sql = new DatabaseSync(':memory:'), schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
 sql.exec(schema); sql.exec(schema);
@@ -89,9 +90,13 @@ await rush(T, 2); await rush(T + 599999, 0);
 await rush(T + 6e5, 3); await rush(T + 12e5, 3); await rush(T + 18e5, 1);
 await rush(T + day - 1, 0); await rush(T + day, 3);
 reset();
-const secs = ['home', 'level', 'rain', 'heat', 'map', 'evac', 'news', 'board', 'areas', 'compare', 'sources', 'versions'];
+// Toda página del sitio tiene el botón: ninguna puede quedar afuera de la lista.
+assert.deepEqual([...sections].sort(), [...new Set(['home', ...Object.keys(SECTIONS), ...Object.keys(PAGES)])].sort());
+for (const [i, sec] of ['atlas', 'sit', 'don'].entries()) assert.deepEqual(await send({ reg: '', sec }, T, { 'cf-connecting-ip': '10.9.0.' + i }), ok);
+reset();
+const secs = sections;
 const temas = ['nivel', 'lluvia', 'ruta', 'refugio', 'telefono', 'noticia', 'otro'];
-const global = await burst(306, i => send({ sec: secs[i % 11], tema: temas[i % 7], lang: ['es', 'en', 'pt', 'ko'][i % 4] },
+const global = await burst(306, i => send({ sec: secs[i % secs.length], tema: temas[i % 7], lang: ['es', 'en', 'pt', 'ko'][i % 4] },
   T, { 'cf-connecting-ip': '10.0.' + Math.floor(i / 256) + '.' + i % 256 }));
 assert.equal(count(), 300);
 assert.equal(global.filter(r => r.err === 'fast').length, 6);

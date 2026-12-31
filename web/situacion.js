@@ -1,7 +1,7 @@
 // Situación oficial por país (declaraciones, cifras, anuncios, refugios, teléfonos, ayuda) y dónde donar. También la usa el panel del mapa.
 // Lo confirmado a mano viene de config/situacion.js, con su fecha; las cifras de la Cruz Roja y los anuncios de los gobiernos, de /data/oficial.js.
 {
-const { C, L, keep, plus, dk, host, t, $, h, f, n, day, dh, url, A, S, I, old, row, phones, put, sec, H1, wait, shr, tel, maps, tx, Q } = window.U;
+const { C, L, keep, plus, dk, host, t, $, h, f, n, day, dh, url, A, S, I, old, row, phones, srcs, put, sec, H1, wait, shr, tel, maps, tx, Q } = window.U;
 const SIT = window.SIT, SEC = document.body.dataset.sec, CC = document.body.dataset.cc, DAY = 864e5;
 let O = null, bad = false;
 const lang = o => typeof o === 'string' ? o : o?.[L] ?? o?.es ?? '';
@@ -75,7 +75,7 @@ function page() {
     sec('figs', `${hd(t.pFigs, 'cifras')}${live}${list(figs(CC), figLi, bad ? '' : O ? t.pNoFig : t.loading, 'pfs')}<p class="sm mut" style="margin-top:12px;max-width:68ch">${t.pFigSay}</p>`);
     const gl = gobLate(CC);
     sec('anns', `${hd(t.pAnn, 'anuncios')}${live}${SIT.feeds[CC] ? gl + (a.length || !gl ? list(a, annLi, bad ? '' : O ? t.pNoAnn : t.loading, 'news') : '') : `<p class="mut">${t.pNoFeed}</p>`}`);
-    sec('she', `${hd(`${t.shelters}, ${t.call.toLowerCase()}`, 'refugios')}${phones(w[0].phones)}<div class="two" style="margin-top:22px"><div><h3>${t.shelters}</h3>${list(s, sheLi, t.pNoShel)}${s.length ? `<p class="sm mut">${t.shelterNote}</p>` : ''}</div><div><h3>${t.pTels}</h3>${list(tels(CC), telLi, t.pNoTel)}</div></div>`);
+    sec('she', `${hd(`${t.shelters}, ${t.call.toLowerCase()}`, 'refugios')}${phones(w[0].phones)}<p class="src" style="margin-top:8px">${t.callTap}${srcs(w[0].phones) ? ` ${t.source}: ${srcs(w[0].phones)}` : ''}</p><div class="two" style="margin-top:22px"><div><h3>${t.shelters}</h3>${list(s, sheLi, t.pNoShel)}${s.length ? `<p class="sm mut">${t.shelterNote}</p>` : ''}</div><div><h3>${t.pTels}</h3>${list(tels(CC), telLi, t.pNoTel)}</div></div>`);
     if (aid(CC).length || o.length) sec('aid', `${hd(t.pAid, 'ayuda')}<div class="two">${aid(CC).length ? `<div>${list(aid(CC), aidLi, '')}</div>` : ''}${o.length ? `<div><h3>${t.pRCops}</h3>${list(o, opLi, '')}</div>` : ''}</div>`);
     sec('don', `${hd(t.don, 'donar')}<p style="max-width:68ch">${t.dIntro}</p>${donSafe}<ul class="list" style="max-width:760px">${d.map(donLi).join('')}</ul>`);
     sec('zon', `${hd(f(t.pZones, { n: h(cn(CC)) }), 'zonas')}<ul class="rows">${w.map(r => row(r, r.prov === r.name ? '' : r.prov)).join('')}</ul>`);

@@ -229,15 +229,18 @@ const topics = { nivel: '강 수위', lluvia: '비·기온·경보', ruta: '도�
 const screens = {
   home: ['홈', ''], level: ['수위', 'nivel'], rain: ['비', 'lluvia'], heat: ['폭염과 가뭄', 'calor-y-sequia'],
   map: ['지도', 'mapa'], evac: ['대피', 'evacuacion'], news: ['뉴스', 'noticias'], board: ['게시판', 'muro'],
-  areas: ['지역 목록', 'zonas'], compare: ['지역 비교', 'comparar'], sources: ['자료 출처', 'info'], versions: ['버전 기록', 'versiones']
+  areas: ['지역 목록', 'zonas'], compare: ['지역 비교', 'comparar'], sources: ['자료 출처', 'info'], versions: ['버전 기록', 'versiones'],
+  atlas: ['강 지도', 'mapa'], sit: ['공식 현황', 'situacion'], don: ['기부할 곳', 'donar']
 };
 function reportCard(p) {
   const a = el('article'), r = el('div', null, { className: 'row' }), [screen, slug] = screens[p.sec];
-  const zone = p.reg && !['areas', 'compare', 'sources', 'versions'].includes(p.sec) ? p.reg + '/' : '';
-  const href = '/es/' + zone + (slug ? slug + '/' : zone ? '' : '?todo=1');
+  // Un medidor llega como 'level' sin ciudad, con su nombre y su clave en el texto.
+  const suelto = p.sec === 'level' && !p.reg, est = suelto && p.txt.match(/\(est-([a-z0-9-]+)\)/)?.[1];
+  const zone = p.reg && !['areas', 'compare', 'sources', 'versions', 'atlas', 'sit', 'don'].includes(p.sec) ? p.reg + '/' : '';
+  const href = '/es/' + (suelto ? est ? 'estacion/' + est + '/' : 'mapa/' : zone + (slug ? slug + '/' : zone ? '' : '?todo=1'));
   const change = (accion, done) => () => act([p.id], accion, done, 'errores');
   a.append(el('span', p.visto ? '확인함' : '새 제보', { className: p.visto ? 'tag g' : 'tag w' }),
-    el('b', [topics[p.tema], names.get(p.reg) || p.reg, '화면: ' + screen].join(' · ')), el('small', when(p.at)),
+    el('b', [topics[p.tema], names.get(p.reg) || p.reg, '화면: ' + (suelto ? '측정소' : screen)].join(' · ')), el('small', when(p.at)),
     el('p', p.txt, { className: 't', lang: p.lang || 'es' }),
     el('small', [p.city, p.country, 'IP: ' + (p.ip || '기록 없음')].filter(Boolean).join(' · ')), r);
   r.append(p.visto ? el('button', '다시 새 제보로', { onclick: change('nuevo', '새 제보로 표시했습니다.') }) :

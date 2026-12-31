@@ -1,7 +1,8 @@
 import { clean, readWrite, red, reply, zone } from './board.js';
 
 export const reportCutoff = now => now - 90 * 864e5;
-const sections = ['home', 'level', 'rain', 'heat', 'map', 'evac', 'news', 'board', 'areas', 'compare', 'sources', 'versions'];
+// Todas las páginas que llevan el botón. La de un medidor llega como 'level'.
+export const sections = ['home', 'level', 'rain', 'heat', 'map', 'evac', 'news', 'board', 'areas', 'compare', 'sources', 'versions', 'atlas', 'sit', 'don'];
 const topics = ['nivel', 'lluvia', 'ruta', 'refugio', 'telefono', 'noticia', 'otro'];
 const ok = () => reply({ ok: true });
 

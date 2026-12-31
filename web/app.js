@@ -1118,14 +1118,17 @@ function sheet(d) {
 
 // --- Avisar un dato equivocado: lo lee solo el administrador
 const TEMA = { home: R && !R.hasLevel ? 'lluvia' : 'nivel', est: 'nivel', level: 'nivel', compare: 'nivel', rain: 'lluvia', heat: 'lluvia', map: 'ruta', evac: 'refugio', news: 'noticia' }[SEC] || 'otro';
+// El medidor o el país van en el texto: el aviso solo guarda la ciudad. El panel lee de ahí el medidor para enlazar su página.
+const LUGAR = medidor ? `${medidor.name} (${B.est})` : PCC ? C.country[PCC] : '';
 function askErr() {
   dlg.innerHTML = `<form class="sheet" id="ef" aria-labelledby="ert"><div class="hd"><h2 id="ert">${t.erT}</h2><button type="button" class="shr" data-x style="width:auto;padding:0 13px">${t.close}</button></div>${R ? `<p><b>${h(R.name)}</b></p>` : ''}<p class="sm">${R ? f(t.erNo, { p: phLine(R) }) : t.erNo0}</p><div id="efb"><label>${t.erK}<select name="tema">${['nivel', 'lluvia', 'ruta', 'refugio', 'telefono', 'noticia', 'otro'].map(k => `<option value="${k}"${k === TEMA ? ' selected' : ''}>${t['er_' + k]}</option>`).join('')}</select></label><label>${t.erTx}<textarea name="txt" rows="4" maxlength="500" required></textarea></label><input name="web" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true"><p class="sm mut">${t.erPriv}</p><button class="btn pri">${t.erGo}</button></div><p id="emsg" role="status"></p></form>`;
-  if (medidor) $('textarea', dlg).value = medidor.name + ' (' + B.est + ')\n';
+  if (LUGAR) $('textarea', dlg).value = LUGAR + '\n';
   dlg.onclick = e => { if (e.target.closest('[data-x]')) shut(); }; pop();
 }
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'ef') return; e.preventDefault(); const F = e.target, b = $('.pri', F), m = $('#emsg', F); if (b.disabled) return; b.disabled = true; m.textContent = '';
-  let j; try { const r = await fetch('/api/error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...Object.fromEntries(new FormData(F)), reg: R?.slug || '', sec: SEC === 'est' ? 'level' : SEC, lang: L }), signal: wait(15000) }); j = await r.json(); } catch { j = { err: 'server' }; }
+  // El nombre que ya venía puesto no cuenta como texto.
+  let j; if (LUGAR && $('textarea', F).value.replace(LUGAR, '').trim().length < 5) j = { err: 'short' }; else try { const r = await fetch('/api/error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...Object.fromEntries(new FormData(F)), reg: R?.slug || '', sec: SEC === 'est' ? 'level' : SEC, lang: L }), signal: wait(15000) }); j = await r.json(); } catch { j = { err: 'server' }; }
   b.disabled = false; m.className = j.ok ? 'ok' : 'bad'; m.textContent = j.ok ? t.erOk : { fast: t.erFast, closed: t.erShut }[j.err] || t['e' + j.err] || t.eserver;
   if (j.ok) { $('#efb', F).hidden = true; $('[data-x]', F).focus(); }
 });
@@ -1315,7 +1318,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q') find(); });
 if (conAgua) document.addEventListener('change', e => { const k = e.target.dataset.capa; if (k in capas) { capas[k] = e.target.checked; verCapas(); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter' && !e.isComposing) $('#found a')?.click(); });
 // Lo común de los programas que se cargan después, cada uno en su página.
-if (['atlas', 'sit', 'don', 'est'].includes(SEC)) window.U = { C, L, T, plus, host, store, medidor, botHtml, mide, d24, feed, keep, t, $, $$, h, f, n, M, cm, day, dh, dk, ago, url, A, S, I, H1, Q, tx, old, D: () => D, lv, state, cur, isOld, aged, srcA, srcTx, at, row, pill, alOf, risksOf, wxOf, deg, item, evT, sevOf: a => t['sev' + a.sev] || '', put, sec, wait, late, lateP, esSalto, avisoSalto, shr, tel, maps, phones, tzlOf: tzl, mapLib, FONDO, afinar, plegar, floodUrl, GFM, fixed, bySlug, stN, srcZ, srcZt };
+if (['atlas', 'sit', 'don', 'est'].includes(SEC)) window.U = { C, L, T, plus, host, store, medidor, botHtml, mide, d24, feed, keep, t, $, $$, h, f, n, M, cm, day, dh, dk, ago, url, A, S, I, H1, Q, tx, old, D: () => D, lv, state, cur, isOld, aged, srcA, srcTx, at, row, pill, alOf, risksOf, wxOf, deg, item, evT, sevOf: a => t['sev' + a.sev] || '', put, sec, wait, late, lateP, esSalto, avisoSalto, shr, tel, maps, phones, srcs, tzlOf: tzl, mapLib, FONDO, afinar, plegar, floodUrl, GFM, fixed, bySlug, stN, srcZ, srcZt };
 if (conAgua) window.U = { R, t, $, $$, h, f, M, cm, day, dk, plus, at, lv, cur, dat, srcA, D: () => D, A, S, url, Q, wait, openMap, pases, pintados, passInfo, floodUrl, GFM, view: () => view };
 if (L !== 'ko') store.set('lang', L);
 if (R && !fixed()) { store.set('zona', R.slug); store.set('zonaBy', 'link'); }
