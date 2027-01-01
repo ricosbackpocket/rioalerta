@@ -1,6 +1,10 @@
+export const REPO = 'https://github.com/ricosbackpocket/rioalerta';
+
 // Textos de los medidores, el mapa de Sudamérica y las páginas de situación oficial y donaciones.
 // Clave → [español, inglés, portugués, coreano]. Se cargan aparte para no agrandar las demás páginas.
 export const ENLACES = {
+  repoT: ['Ver el código en GitHub', 'See the code on GitHub', 'Ver o código no GitHub', 'GitHub에서 코드 보기'],
+  repoF: ['Código en GitHub', 'Code on GitHub', 'Código no GitHub', 'GitHub 코드'],
   cerca: ['Otros medidores cerca', 'Other nearby gauges', 'Outras estações próximas', '주변의 다른 수위 관측소'],
   todos: ['Medidores por país y provincia', 'Gauges by country and province', 'Estações por país e província', '국가별·지역별 수위 관측소'],
   medidor: ['medidor', 'gauge', 'estação fluviométrica', '수위 관측소'],

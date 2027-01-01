@@ -16,7 +16,7 @@ import { VERSIONES } from './config/versiones.js';
 import { porIdioma, textoEvento, esRepetida } from './config/eventos.js';
 import { SEO } from './config/seo.js';
 import { salidaValida } from './tools/salida.mjs';
-import { X as TX, ENLACES, TE } from './config/paginas.js';
+import { X as TX, ENLACES, TE, REPO } from './config/paginas.js';
 import { NOEXISTE } from './config/noexiste.js';
 import { SIT } from './config/situacion.js';
 import { AGUA, SOLO_SAT, TA } from './config/agua.js';
@@ -32,6 +32,7 @@ const DIST = process.env.DIST || 'dist'; // tiene que estar al lado de src/: _wo
 if (!salidaValida(DIST, existsSync(DIST) ? readdirSync(DIST) : [])) throw Error('DIST no es una carpeta de compilación: ' + DIST); // se borra entera antes de compilar
 const out = (p, s) => { const f = DIST + p; mkdirSync(f.slice(0, f.lastIndexOf('/')), { recursive: true }); writeFileSync(f, s); if (p.endsWith('.html') && !p.startsWith(`/${ADMIN_PATH}/`)) hashes(s).forEach(k => own.add(k)); };
 const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const enlaceRepo = texto => `<a href="${esc(REPO)}" target="_blank" rel="noopener">${esc(texto)}</a>`;
 if (existsSync(DIST)) rmSync(DIST, { recursive: true, force: true }); mkdirSync(DIST + '/data', { recursive: true });
 
 // Nombre del ícono al agregar la página al inicio: el de un medidor lleva 📏 y, si se repite, su provincia.
@@ -69,7 +70,9 @@ let count = 0; const urls = [], faltan = {};
 const ENTRADA = `if(document.referrer.indexOf(location.origin+'/')!==0){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m)}`;
 for (const [i, L] of LANGS.entries()) {
   const t = strings(L), sec = Object.fromEntries(Object.entries({ ...SECTIONS, ...PAGES }).map(([k, v]) => [k, v[i]])), country = Object.fromEntries(Object.entries(COUNTRY).map(([k, v]) => [k, v[i]]));
-  out(`/a/c-${L}.${ver}.js`, 'window.C=' + JSON.stringify({ lang: L, sitSlug: SIT.slug, eventos: porIdioma(i), locale: LOCALE[L], t, sec, country, regions: L === 'pt' ? regions.map(r => ({ ...r, river: rioPt(r.river) })) : regions, steps: STEPS[L], kit: KIT[L], heatTips: HEAT[L], agencies: AGENCIES, nino: WMO_NINO, who: WHO_HEAT[L === 'es' || L === 'pt' ? 'es' : 'en'], name: NAME[L], pt: L === 'pt' ? PT : {}, mail: CONTACT, lagY: LAG_YEARS, rutas: `/a/rutas.${ver}.json`, est: `/a/est.${ver}.json`, social: X.SOCIAL, tipSrc: X.TIPS, networkSrc: X.LOCAL_PHONES.formosa[0].src }, (k, v) => k === 'ko' && L !== 'ko' ? undefined : v));
+  t.repoT = ENLACES.repoT[i];
+  t.repoF = ENLACES.repoF[i];
+  out(`/a/c-${L}.${ver}.js`, 'window.C=' + JSON.stringify({ lang: L, sitSlug: SIT.slug, eventos: porIdioma(i), locale: LOCALE[L], t, sec, country, regions: L === 'pt' ? regions.map(r => ({ ...r, river: rioPt(r.river) })) : regions, steps: STEPS[L], kit: KIT[L], heatTips: HEAT[L], agencies: AGENCIES, nino: WMO_NINO, who: WHO_HEAT[L === 'es' || L === 'pt' ? 'es' : 'en'], name: NAME[L], pt: L === 'pt' ? PT : {}, mail: CONTACT, repo: REPO, lagY: LAG_YEARS, rutas: `/a/rutas.${ver}.json`, est: `/a/est.${ver}.json`, social: X.SOCIAL, tipSrc: X.TIPS, networkSrc: X.LOCAL_PHONES.formosa[0].src }, (k, v) => k === 'ko' && L !== 'ko' ? undefined : v));
   // Textos y datos de esas páginas, cada uno solo en su idioma.
   out(`/a/ta-${L}.${ver}.js`, `Object.assign(window.C.t,${JSON.stringify(Object.fromEntries(Object.entries(TA).map(([k, v]) => [k, v[i]])))});`);
   out(`/a/x-${L}.${ver}.js`, `Object.assign(window.C.t,${JSON.stringify(Object.fromEntries(Object.entries(TX).map(([k, v]) => [k, v[i]])))});window.SIT=${JSON.stringify(SIT, (k, v) => v && typeof v === 'object' && v.es && v.ko ? v[L] : v)}`);
@@ -118,7 +121,7 @@ for (const [i, L] of LANGS.entries()) {
     return `<nav class="crumbs band" aria-label="${t.navWhere}"><div class="wrap"><ol>${l.map(([u, n], i) => `<li>${i === l.length - 1 ? `<span aria-current="page">${esc(n)}</span>` : `<a href="${u}">${esc(n)}</a>`}</li>`).join('')}</ol>${r ? `<a class="ch" href="${path(L, null, 'areas')}">${t.navCh}</a>` : ''}</div></nav>`;
   };
   // Lo que dibuja srcHtml() en web/app.js, sin la lista de otros sitios, para quien abre la página sin programas. email_off: Cloudflare no debe cambiar la dirección, eso necesita un programa.
-  const about = `<h2 id="acerca">${t.abT}</h2>${[[t.abWhyT, t.abWhy], [t.abHasT, t.abHas], [t.abEndT, t.abEnd]].map(x => `<h3>${x[0]}</h3><p>${x[1]}</p>`).join('')}<p><b>${t.abSafe}</b></p>${CONTACT ? `<h2 id="contacto">${t.ctT}</h2><p><!--email_off-->${t.ctSay.replace('{m}', `<a href="mailto:${CONTACT}">${CONTACT}</a>`)}<!--/email_off--></p>` : ''}`;
+  const about = `<h2 id="acerca">${t.abT}</h2>${[[t.abWhyT, t.abWhy], [t.abHasT, t.abHas], [t.abEndT, t.abEnd]].map(x => `<h3>${x[0]}</h3><p>${x[1]}</p>`).join('')}${REPO ? `<p>${enlaceRepo(t.repoT)}</p>` : ''}<p><b>${t.abSafe}</b></p>${CONTACT ? `<h2 id="contacto">${t.ctT}</h2><p><!--email_off-->${t.ctSay.replace('{m}', `<a href="mailto:${CONTACT}">${CONTACT}</a>`)}<!--/email_off--></p>` : ''}`;
   // Enlaces fijos, también disponibles sin programas y sin pedir las mediciones.
   const fila = (m, d) => `<li><a class="row" href="${m.href}"><span><b>${esc(m.name)}</b> <span class="sm mut">${esc(m.river)}</span></span>${d == null ? '' : `<span>${d} km</span>`}</a></li>`;
   const cerca = r => {
@@ -141,7 +144,7 @@ ${crumbs(r, s, cc)}${ciudad ? `<nav class="tabs band" aria-label="${esc(r.name)}
 ${s === 'versions' ? '' : `<div id="nojs" class="band" hidden><div class="wrap"><p><b>${esc(title)}</b></p><p>${t.noJs}</p>${r || cc ? `<p><b>${t.call}</b>: ${tels(r?.cc || cc, 1)}</p>` : `<p><b>${t.call}</b></p><ul>${Object.keys(SIT.slug).map(c => `<li><a href="${path(L, null, 'sit', c)}">${country[c]}</a>: ${tels(c)}</li>`).join('')}</ul>`}${s === 'sources' ? about : ''}</div></div>`}<noscript><style>.status{display:none}main:empty{min-height:0!important}#nojs[hidden]{display:block!important}</style></noscript>
 <main>${s === 'versions' ? versions() : ''}</main>${s === 'areas' ? todos : ciudad && ['AR', 'PY'].includes(r.cc) && ['home', 'level'].includes(s) ? cerca(r) : ''}
 <div class="status band"><div class="wrap"><span id="chk" role="status">${t.loading}</span><button id="err">${t.erBtn}</button><button id="upd">${t.refresh}</button></div></div>
-<footer class="band"><div class="wrap"><p>${t.indep}</p><p>${t.priv}</p><p><a href="${HOME}">${t.navHome}</a> · <a href="${path(L, null, 'areas')}">${t.allAreas}</a> · <a href="${path(L, null, 'atlas')}">${t.atlas}</a> · <a href="${path(L, null, 'sit')}">${t.sitAll}</a> · <a href="${path(L, null, 'don')}">${t.don}</a> · <a href="${path(L, null, 'compare')}">${t.compare}</a> · <a href="${path(L, null, 'board')}">${t.board}</a> · <a href="${path(L, null, 'sources')}">${t.sources}</a> · <a href="${path(L, null, 'sources')}#acerca">${t.abT}</a>${CONTACT ? ` · <a href="${path(L, null, 'sources')}#contacto">${t.ctT}</a>` : ''}</p><p><a class="ver" href="${path(L, null, 'versions')}">${vn(last)} (${when(last, { month: 'short', day: 'numeric' }).replace(/\.? de /g, " ")}): ${t.verSee}</a></p><p class="ai">${t.ai}</p></div></footer>
+<footer class="band"><div class="wrap"><p>${t.indep}</p><p>${t.priv}</p><p><a href="${HOME}">${t.navHome}</a> · <a href="${path(L, null, 'areas')}">${t.allAreas}</a> · <a href="${path(L, null, 'atlas')}">${t.atlas}</a> · <a href="${path(L, null, 'sit')}">${t.sitAll}</a> · <a href="${path(L, null, 'don')}">${t.don}</a> · <a href="${path(L, null, 'compare')}">${t.compare}</a> · <a href="${path(L, null, 'board')}">${t.board}</a> · <a href="${path(L, null, 'sources')}">${t.sources}</a> · <a href="${path(L, null, 'sources')}#acerca">${t.abT}</a>${CONTACT ? ` · <a href="${path(L, null, 'sources')}#contacto">${t.ctT}</a>` : ''}${REPO ? ` · ${enlaceRepo(t.repoF)}` : ''}</p><p><a class="ver" href="${path(L, null, 'versions')}">${vn(last)} (${when(last, { month: 'short', day: 'numeric' }).replace(/\.? de /g, " ")}): ${t.verSee}</a></p><p class="ai">${t.ai}</p></div></footer>
 ${ciudad ? `<div class="dock"><a class="btn" href="${path(L, r, 'evac')}">${t.call}</a><button class="btn pri" data-share="top">${t.share}</button></div>` : ''}
 <script src="/a/c-${L}.${ver}.js"></script>${est || indiceMed ? `<script src="/a/${est ? 'te' : 'med'}-${L}.${ver}.js"></script>` : ''}${conAgua ? `<script src="/a/ta-${L}.${ver}.js"></script>` : ''}${big ? `<script src="/a/x-${L}.${ver}.js"></script>` : ''}<script src="/a/app.${ver}.js"></script>${big ? `<script src="/a/situacion.${ver}.js"></script>` : ''}${est ? `<script src="/a/estacion.${ver}.js"></script>` : ''}${s === 'atlas' ? `<script src="/a/atlas.${ver}.js"></script>` : ''}${conAgua ? `<script src="/a/agua.${ver}.js"></script>` : ''}</body></html>`);
     count++; if (L !== 'ko') urls.push(me);

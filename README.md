@@ -43,7 +43,7 @@ Para ver datos actuales, corré `node dev.mjs` y abrí http://localhost:4173/es/
 
 ## Publicar tu copia
 
-1. Leé [SECURITY.md](SECURITY.md) y [DATOS.md](DATOS.md). Definí nombre, dominio, contacto y `ADMIN_PATH` en `config/site.js`. Para `ADMIN_PATH` elegí una palabra difícil de adivinar. No uses `admin`, porque el sitio bloquea esa dirección. Si tu repositorio es público, no subas el valor real. El panel está en coreano. Editá la presentación en `config/i18n.js`.
+1. Leé [SECURITY.md](SECURITY.md) y [DATOS.md](DATOS.md). Definí nombre, dominio, contacto y `ADMIN_PATH` en `config/site.js`. Para `ADMIN_PATH` elegí una palabra difícil de adivinar. No uses `admin`, porque el sitio bloquea esa dirección. Si tu repositorio es público, no subas el valor real. El panel está en coreano. Editá la presentación en `config/i18n.js`. En `config/paginas.js`, poné la URL de tu repositorio en `REPO` o dejalo vacío.
 2. Creá un proyecto de Pages y una base con `npx wrangler d1 create mi-base`. Ajustá los nombres y el identificador de D1 en los dos `wrangler*.toml`. Aplicá `schema.sql` a esa base.
 3. Guardá `ADMIN_KEY` en Pages. Si usás Telegram, apuntá `hook` en `config/bot.js` a la URL HTTPS de tu copia con la ruta `/api/telegram`. El Worker programado registra el webhook cuando tiene `TELEGRAM_BOT_TOKEN`.
 4. Probá primero con un sitio, una base y un bot separados de producción. Para generar las imágenes de las redes con tu dominio, corré `node og.mjs` con Chrome instalado antes de compilar.
@@ -89,7 +89,7 @@ Use Node 24 or later. The two commands above build the site and run the tests of
 
 ### Deploy your copy
 
-1. Read [SECURITY.md](SECURITY.md) and [DATOS.md](DATOS.md). Set your own name, domain, contact and `ADMIN_PATH` in `config/site.js`. Choose a hard-to-guess word for `ADMIN_PATH`. Don’t use `admin`, because the site blocks that address. If your repository is public, don’t commit the real value. The admin panel is in Korean. Edit the About text in `config/i18n.js`.
+1. Read [SECURITY.md](SECURITY.md) and [DATOS.md](DATOS.md). Set your own name, domain, contact and `ADMIN_PATH` in `config/site.js`. Choose a hard-to-guess word for `ADMIN_PATH`. Don’t use `admin`, because the site blocks that address. If your repository is public, don’t commit the real value. The admin panel is in Korean. Edit the About text in `config/i18n.js`. In `config/paginas.js`, set `REPO` to your repository URL or leave it empty.
 2. Create a Pages project and run `npx wrangler d1 create mi-base`. Set the names and D1 database ID in both `wrangler*.toml` files. Apply `schema.sql` to that database.
 3. Store `ADMIN_KEY` in Pages. For Telegram, set `hook` in `config/bot.js` to your HTTPS site URL followed by `/api/telegram`. The scheduled Worker registers the webhook once it has `TELEGRAM_BOT_TOKEN`.
 4. Test with a site, database and bot separate from production. To generate sharing images with your domain, run `node og.mjs` with Chrome installed before building.
