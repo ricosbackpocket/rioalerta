@@ -12,6 +12,7 @@ import { elegidos, leerBoletin } from './dmh-pronostico.js';
 import { saltogrande } from './saltogrande.js';
 import { calcular } from './calculo.js';
 import { dia, parseRun, vigente } from './ina.js';
+import { cambio, corregida } from '../config/correcciones.js';
 
 const UA = 'crecida-collector/0.1', MAX_BYTES = 2e7; // ninguna fuente llega a 20 MB; algo así agotaría la memoria
 export const get = async (io, url, as = 'text', timeout = 20000, bytes) => {
@@ -74,9 +75,11 @@ export async function levels(io, st) {
     updates[r.slug] = R;
     // Si la fuente no dice el nivel, sale de los umbrales que ella misma publica (los de ahora o los últimos).
     const a = d.localidad.niveles?.alerta ?? old?.a ?? null, e = d.localidad.niveles?.evacuacion ?? old?.e ?? null, dicho = d.estado.estadoNiveles;
-    const nivel = ['bajo_alerta', 'alerta', 'evacuacion'].includes(dicho) ? dicho : a == null || e == null ? null : u.valor >= e ? 'evacuacion' : u.valor >= a ? 'alerta' : 'bajo_alerta';
+    // Lo que el organismo corrigió entra corregido, también en los cambios que salen de compararse con eso (config/correcciones.js).
+    const valor = corregida(r.slug, u.medidoEn, u.valor), dif = h => cambio(r.slug, u.medidoEn, u.valor, v['h' + h], h);
+    const nivel = (valor === u.valor || a == null || e == null) && ['bajo_alerta', 'alerta', 'evacuacion'].includes(dicho) ? dicho : a == null || e == null ? null : valor >= e ? 'evacuacion' : valor >= a ? 'alerta' : 'bajo_alerta';
     const prev = old && !(antes > tope) && old.at !== u.medidoEn ? { v: old.v, at: old.at } : antes > tope ? null : old?.prev ?? null;
-    R.lv = { v: u.valor, at: u.medidoEn, pub: old && old.at === u.medidoEn && old.pub || pub, prev, d24: v.h24 ?? null, d48: v.h48 ?? null, d72: v.h72 ?? null, a, e, st: nivel };
+    R.lv = { v: valor, at: u.medidoEn, pub: old && old.at === u.medidoEn && old.pub || pub, prev: prev && { ...prev, v: corregida(r.slug, prev.at, prev.v) }, d24: dif(24), d48: dif(48), d72: dif(72), a, e, st: nivel };
   }
   checkLevels(st, list, Object.keys(updates).length, 'Niveles');
   Object.assign(st.regions, updates);

@@ -221,6 +221,9 @@ function hero() {
     }
     if (R.record && SEC !== 'home') b += `<p class="when">${f(t.recLine, { y: R.record.y })}: ${M(R.record.v)}. ${t.source}: ${S(R.record.src)}</p>`;
   }
+  if (SEC === 'level' && x.k !== 'ref') for (const c of R.corr || []) {
+    if (T(c.at) <= Date.now() && !old(c.at, 31)) b += `<p class="when">${h(f(t.corr, { o: c.org, d: dh(c.at), v: M(c.v), a: M(c.de) }))} ${t.source}: ${S(c.src)}</p>`;
+  }
   b += tzP('when');
   b += `<div class="btns"><button class="btn pri" data-share="top">${I.share}${t.share}</button><a class="btn" href="${url(R.slug, 'evac')}">${t.evac}</a></div>`;
   return `<div class="wrap${x.v == null ? ' solo' : ''}"><div class="txt">${b}</div>${x.v != null ? `<div class="scene">${scene(x)}</div>` : ''}</div>`;

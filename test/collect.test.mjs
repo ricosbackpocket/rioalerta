@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { REGIONS } from '../config/regions.js';
 import { CELLS } from '../config/rivers.js';
 import { emptyState, run, next, due, historyKey } from '../src/collect.js';
+import { cambio, corregida } from '../config/correcciones.js';
 import { changes } from '../src/telegram.js';
 import worker from '../src/worker.js';
 
@@ -671,6 +672,34 @@ if (process.argv.includes('--cpu')) {
     await fails('alertsWmo', state, broken);
     assert.equal(state.errors.alertsWmo, 'WMO: formato distinto');
   }
+}
+// Lo que el organismo corrigió: la fuente sigue dando el valor viejo y los cambios que salen de compararse con él.
+{
+  const l = [{ slug: 'x', at: '2026-12-30T21:00:00-03:00', de: 10.9, v: 10.79 }], d = (at, v, c, h, s = 'x') => cambio(s, at, v, c, h, l);
+  assert.equal(corregida('x', '2026-12-31T00:00:00Z', 10.9, l), 10.79, 'la misma hora escrita de otra forma');
+  for (const [s, at, v] of [['y', l[0].at, 10.9], ['x', '2026-12-31T21:00:00-03:00', 10.9], ['x', l[0].at, 10.79], ['x', l[0].at, 10.8]]) assert.equal(corregida(s, at, v, l), v);
+  // Caso real: 10,83 m contra 10,90 daba −7 cm; contra 10,79 son +4.
+  assert.equal(d('2026-12-31T21:00:00-03:00', 10.83, -.07, 24), .04); assert.equal(d('2027-01-01T21:00:00-03:00', 10.88, -.02, 48), .09); assert.equal(d('2027-01-02T20:00:00-03:00', 10.95, .05, 72), .16);
+  for (const t of ['18:00', '23:00']) assert.equal(d(`2026-12-31T${t}:00-03:00`, 10.83, -.07, 24), -.07, 'otra medición que también dio 10,90');
+  assert.equal(corregida('x', l[0].at, 10.905, l), 10.905, 'otro valor parecido');
+  assert.equal(d(l[0].at, 10.9, .35, 24), .24, 'la corregida es la última'); assert.equal(d(l[0].at, 10.79, .24, 24), .24, 'la fuente ya la corrigió');
+  assert.equal(d('2026-12-31T21:00:00-03:00', 10.83, .28, 48), .28, 'compara con otra medición'); assert.equal(d('2026-12-31T21:00:00-03:00', 10.83, .04, 24), .04, 'la fuente ya rehizo el cambio');
+  assert.equal(d('2026-12-31T21:00:00-03:00', 10.83, -.07, 24, 'y'), -.07); assert.equal(d('2027-01-09T21:00:00-03:00', 10.8, -.1, 24), -.1, 'otro día con la misma altura'); assert.equal(d(l[0].at, 10.9, undefined, 24), null);
+}
+{ // y de punta a punta, con la de Formosa: última, anterior y 24 horas después
+  const st = emptyState(), con = (medidoEn, valor, h24, h48) => ({ datos: ports.map(r => ({ localidad: { id: r.gauge, niveles: { alerta: 7.8, evacuacion: 8.3 } }, estado: { ultima: { valor, medidoEn }, estadoNiveles: 'evacuacion', variacionM: { h24, h48 } } })) });
+  const ver = async (t, ...x) => { await run('levels', mock(() => con(t, ...x), (Date.parse(t) - Date.parse(at)) / 6e4 + 60), st); assert.ok(!st.errors.levels, st.errors.levels); return st.regions.formosa.lv; };
+  let x = await ver('2026-12-30T21:00:00-03:00', 10.9, .35); assert.equal(x.v, 10.79); assert.equal(x.d24, .24); assert.equal(x.st, 'evacuacion');
+  st.regions.formosa.lv.v = 10.9; // guardada antes de que supiéramos de la corrección
+  x = await ver('2026-12-31T00:00:00-03:00', 10.79, .22); assert.deepEqual(x.prev, { v: 10.79, at: '2026-12-30T21:00:00-03:00' }); assert.equal(x.d24, .22);
+  x = await ver('2026-12-31T21:00:00-03:00', 10.83, -.07, .28); assert.equal(x.v, 10.83); assert.equal(x.d24, .04); assert.equal(x.d48, .28); assert.equal(x.d72, null);
+  assert.equal(st.regions.corrientes.lv.d24, -.07, 'las demás zonas, con los mismos números, quedan como se publicaron');
+  // Si llega otra medición cuando todavía estaba guardada la que se corrigió, Telegram no anuncia una bajante que no hubo.
+  const lv = (v, at) => ({ regions: { formosa: { lv: { v, at, st: 'evacuacion' } } } }), antes = '2026-12-30T21:00:00-03:00', luego = '2026-12-31T00:00:00-03:00';
+  assert.deepEqual(changes(lv(10.9, antes), lv(10.79, luego), Date.parse(luego)).list, []);
+  assert.match(changes(lv(10.9, antes), lv(10.83, luego), Date.parse(luego)).list[0].txt, /Subió 4 cm/);
+  // Sin umbrales vale el nivel que dice la fuente.
+  const solo = emptyState(), j = con(antes, 10.9, .35); for (const d of j.datos) delete d.localidad.niveles; await run('levels', mock(() => j, 1e4), solo); assert.equal(solo.regions.formosa.lv.v, 10.79); assert.equal(solo.regions.formosa.lv.st, 'evacuacion');
 }
 // Una fecha del futuro no entra, y si ya estaba guardada no tapa lo que se mide después. Una respuesta enorme se rechaza sin leerla.
 {

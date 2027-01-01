@@ -3,7 +3,8 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-import { LANGS } from '../config/i18n.js';
+import { LANGS, SECTIONS } from '../config/i18n.js';
+import { CORRECCIONES } from '../config/correcciones.js';
 import { MED, rutaDe, limiteSalto } from '../config/medidores.js';
 import { BY_SLUG } from '../config/regions.js';
 import { X, TE } from '../config/paginas.js';
@@ -18,8 +19,8 @@ before(async () => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const hoy = Date.parse('2026-12-30T03:00Z'), aviso = 'El valor cambió de golpe y no sabemos si es un error. Confirmalo en la fuente.';
-async function abrir(ruta, dataset, { rios = {}, obs = [], d24 } = {}) {
-  const html = leer(ruta + 'index.html'), slug = dataset.est, ahora = hoy + 12 * 36e5;
+async function abrir(ruta, dataset, { rios = {}, obs = [], d24, ahora = hoy + 12 * 36e5 } = {}) {
+  const html = leer(ruta + 'index.html'), slug = dataset.est;
   const datos = {
     '/data/latest.js': { checked: { levels: ahora }, regions: { formosa: { lv: { at: new Date(ahora).toISOString(), v: 7, d24 } } }, alerts: [], news: [], social: [], errors: {} },
     '/data/rios.js': { t: ahora, ...rios },
@@ -154,5 +155,36 @@ test('el inicio y el nivel de Formosa aplican el límite de la ciudad', async ()
       assert.match(hero, /7,00<small>m/);
       assert.equal(hero.includes(aviso), d24 === -3);
     }
+  }
+});
+
+const correccion = CORRECCIONES.find(c => c.slug === 'formosa' && c.v === 10.79), medida = Date.parse(correccion.at);
+test('la ficha de nivel de Formosa muestra la corrección y la nota en los cuatro idiomas', async () => {
+  for (const [i, l] of LANGS.entries()) {
+    const { hero, C } = await abrir(`/${l}/formosa/${SECTIONS.level[i]}/`, { sec: 'level', reg: 'formosa' }, { ahora: medida + 864e5 });
+    const p = hero.match(/<p class="when">Prefectura.*?<\/p>/)?.[0];
+    assert.ok(p, l);
+    assert.match(p, [/corrigió.*10,79 m.*10,90 m/, /corrected.*10\.90 m.*10\.79 m/, /corrigiu.*10,79 m.*10,90 m/, /10\.90 m에서 10\.79 m로 정정했습니다/][i]);
+    assert.match(p, /30.*21:00/);
+    assert.ok(p.includes(`${C.t.source}: <a href="${correccion.src.u}"`));
+    assert.match(p, />El Comercial .*<\/a>, [^<]*31/);
+    for (const r of C.regions) assert.equal('corr' in r, CORRECCIONES.some(c => c.slug === r.slug), r.slug);
+  }
+});
+
+test('la corrección queda fuera del resumen y de Herradura, que usa el nivel de Formosa', async () => {
+  for (const [ruta, reg, sec] of [['/es/formosa/', 'formosa', 'home'], ['/es/herradura/nivel/', 'herradura', 'level']]) {
+    const { hero } = await abrir(ruta, { reg, sec }, { ahora: medida + 864e5 });
+    assert.match(hero, /7,00<small>m/);
+    assert.doesNotMatch(hero, /corrigió/);
+    assert.ok(!hero.includes(correccion.src.u));
+  }
+});
+
+test('los 31 días se cuentan desde la medición y no desde la nota', async () => {
+  for (const [edad, visible] of [[-1, false], [31 * 864e5 - 1, true], [31 * 864e5 + 1, false]]) {
+    const { hero } = await abrir('/es/formosa/nivel/', { reg: 'formosa', sec: 'level' }, { ahora: medida + edad });
+    assert.equal(hero.includes('corrigió'), visible);
+    assert.equal(hero.includes(correccion.src.u), visible);
   }
 });

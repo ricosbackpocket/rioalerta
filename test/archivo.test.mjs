@@ -65,6 +65,15 @@ for (const src of ['calc', 'ina']) {
   assert.deepEqual(sql.prepare("SELECT at,v FROM lectura WHERE slug='formosa' ORDER BY at").all().map(x => [x.at, x.v]), [['2026-12-29T18:00:00-03:00', 10.55], ['2026-12-29T21:00:00-03:00', 10.58]]);
   st.regions = keep; put('latest', st); sql.exec("DELETE FROM lectura WHERE slug<>'formosa'");
 }
+{ // lo que el organismo corrigió se arregla también en lo guardado: solo esa medición, solo si sigue con el valor viejo y solo con el turno
+  const at = '2026-12-30T21:00:00-03:00', luego = Date.parse('2026-12-31T12:00Z'), filas = [['formosa', at, 10.9], ['formosa', '2026-12-31T00:00:00-03:00', 10.9], ['corrientes', at, 10.9]];
+  const ver = () => sql.prepare('SELECT slug,at,v FROM lectura ORDER BY slug DESC, at').all().map(x => [x.slug, x.at, x.v]), guardar = (owner, t) => DB.batch(archivo(DB, owner, t)).map(s => s.meta.changes).slice(4);
+  const poner = l => { sql.exec('DELETE FROM lectura'); for (const f of l) sql.prepare('INSERT INTO lectura VALUES (?,?,?)').run(...f); }, estaba = ver(); poner(filas);
+  assert.deepEqual(guardar('yo', now), []); assert.deepEqual(guardar('otro', luego), [0]); assert.deepEqual(ver(), filas);
+  assert.deepEqual(guardar('yo', luego), [1]); assert.deepEqual(guardar('yo', luego), [0]);
+  filas[0][2] = 10.79; assert.deepEqual(ver(), filas); filas[0][2] = 10.8; poner(filas); assert.deepEqual(guardar('yo', luego), [0]); assert.deepEqual(ver(), filas); assert.deepEqual(guardar('yo', luego + 60 * 864e5), []);
+  poner(estaba);
+}
 { // el boletín de la DMH queda una sola vez por emisión, y solo con el turno
   const st = latest(), v = [['2027-01-04', 9.48, 9.1, 9.86]], n = () => sql.prepare("SELECT slug, em, pts FROM pron WHERE src='dmh' ORDER BY slug").all().map(x => ({ ...x }));
   put('latest', { ...st, dmhfc: { em: '2026-12-28', u: 'x', v: { asuncion: v, pilar: v } } }); record('otro'); assert.deepEqual(n(), []);

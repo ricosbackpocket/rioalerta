@@ -4,6 +4,7 @@ import { REGIONS, BY_SLUG } from '../config/regions.js';
 import { RECORDS, PHONES } from '../config/local.js';
 import { BOT } from '../config/bot.js';
 import { MED, limiteSalto, nombreDe } from '../config/medidores.js';
+import { corregida } from '../config/correcciones.js';
 
 export const ZONES = REGIONS.filter(r => BOT.cc.includes(r.cc));
 const MINE = new Set(ZONES.map(r => r.slug)), ours = l => (l || []).filter(s => MINE.has(s)), H = 36e5;
@@ -65,9 +66,10 @@ const BARRIO = /(?<!\p{L})barrios? ((?:\d+ de )?\p{Lu}\p{L}+(?: (?:de |del |la )
 export function changes(before, after, now, mem = {}) {
   const out = [], B = before.regions || {}, A = after.regions || {}; mem = { wx: mem.wx, news: { ...mem.news } };
   for (const r of ZONES) {
-    const a = B[r.slug]?.lv, b = A[r.slug]?.lv; if (!a || !b || !Number.isFinite(b.v) || Date.parse(a.at) > now + 6e5) continue; // con fecha del futuro no sirve para comparar (la misma tolerancia que levels)
+    let a = B[r.slug]?.lv; const b = A[r.slug]?.lv; if (!a || !b || !Number.isFinite(b.v) || Date.parse(a.at) > now + 6e5) continue; // con fecha del futuro no sirve para comparar (la misma tolerancia que levels)
     // La misma medición con otra altura u otro nivel: la fuente la corrigió. Se avisa solo si cambia el nivel.
     const step = ORDER[b.st] - ORDER[a.st] || 0, corr = Date.parse(a.at) === Date.parse(b.at); if (corr && !step) continue;
+    if (!corr) a = { ...a, v: corregida(r.slug, a.at, a.v) }; // si la anterior se guardó antes de saber que estaba mal, no se cuenta una bajante que no hubo
     const rec = RECORDS[r.slug], top = rec && a.v <= rec.v && b.v > rec.v; if (!step && !top && a.v === b.v) continue;
     const cm = Math.round((b.v - a.v) * 100), head = step > 0 ? (b.st === 'evacuacion' ? '🔴 SUBIÓ DE NIVEL: ' : '🟠 SUBIÓ DE NIVEL: ') : step < 0 ? '🟢 BAJÓ DE NIVEL: ' : '🌊 ';
     out.push({ regs: ZONES.filter(z => z === r || z.ref === r.slug).map(z => z.slug), pri: step > 0 ? ORDER[b.st] + 1 : top ? 2 : step < 0 ? 1 : 0, path: 'nivel', of: r.slug, at: new Date(b.at).toISOString(), v: b.v, n: b.st || '', st: step || top ? b.st || '' : undefined, ...step && { paso: 1 }, ...top && { top: 1 },

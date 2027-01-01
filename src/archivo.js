@@ -1,4 +1,5 @@
 import { dia } from './ina.js';
+import { CORRECCIONES } from '../config/correcciones.js';
 
 // D1 lee el estado recién guardado, antes de soltar el turno.
 const zonas = `WITH zonas(slug,z) AS (
@@ -22,6 +23,9 @@ const lecturas = `${zonas}
   WHERE json_type(m,'$.v') IN ('integer','real') AND length(m ->> '$.at')>16 AND unixepoch(m ->> '$.at') BETWEEN unixepoch(?2,'-45 days') AND unixepoch(?2,'+1 hour')
   ON CONFLICT(slug,at) DO UPDATE SET v=excluded.v WHERE lectura.v IS NOT excluded.v`;
 const viejas = "DELETE FROM lectura WHERE at < date(?2,'-45 days') AND EXISTS (SELECT 1 FROM kv WHERE k='turno' AND v=?1)";
+// Lo que el organismo corrigió después de que lo guardáramos (config/correcciones.js).
+const corregir = `UPDATE lectura SET v = c.v FROM (SELECT value ->> '$.slug' slug, value ->> '$.at' at, value ->> '$.de' de, value ->> '$.v' v FROM json_each(?2)) c
+  WHERE lectura.slug = c.slug AND lectura.at = c.at AND abs(lectura.v - c.de) < .001 AND EXISTS (SELECT 1 FROM kv WHERE k='turno' AND v=?1)`;
 // Vale la primera emisión del día, salvo que solo hubiera una reconstrucción.
 const pron = `${zonas}, emisiones AS (
   SELECT slug, 'calc' src, ?2 em, z -> '$.tr' pts FROM zonas
@@ -36,7 +40,8 @@ const pron = `${zonas}, emisiones AS (
   INSERT INTO pron(slug,src,em,pts)
   SELECT slug,src,em,pts FROM emisiones WHERE em IS NOT NULL AND json_array_length(pts)>0
   ON CONFLICT(slug,src,em) DO UPDATE SET pts=excluded.pts, re=0 WHERE pron.re>0`;
-export const archivo = (db, owner, now) => [db.prepare(niveles).bind(owner), db.prepare(pron).bind(owner, dia(now)), db.prepare(lecturas).bind(owner, new Date(+now).toISOString()), db.prepare(viejas).bind(owner, dia(now))];
+export const archivo = (db, owner, now, l = CORRECCIONES.filter(c => now > Date.parse(c.at) && now - Date.parse(c.at) < 46 * 864e5)) => [db.prepare(niveles).bind(owner), db.prepare(pron).bind(owner, dia(now)), db.prepare(lecturas).bind(owner, new Date(+now).toISOString()), db.prepare(viejas).bind(owner, dia(now)),
+  ...l.length ? [db.prepare(corregir).bind(owner, JSON.stringify(l))] : []];
 
 // Solo los huecos entre dos mediciones llevan null.
 const serie = src => `(SELECT json_group_array(json_array(em,json(pts),re)) FROM

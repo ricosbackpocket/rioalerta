@@ -122,6 +122,7 @@ const T = {
   sincePrev: ['desde la medición anterior', 'since the previous reading', 'desde a medição anterior', '직전 측정 대비'],
   sinceReport: ['desde el informe anterior', 'since the previous report', 'desde o informe anterior', '직전 보고 대비'],
   measured: ['Medido', 'Measured', 'Medido', '측정'],
+  corr: ['{o} corrigió la medición del {d}: el río estaba en {v}, no en {a}.', '{o} corrected the river level reading for {d} from {a} to {v}.', '{o} corrigiu a medição de {d}: o rio estava em {v}, não em {a}.', '{o}에서 {d}에 측정한 수위를 {a}에서 {v}로 정정했습니다.'],
   reported: ['Informado', 'Reported', 'Informado', '보도'],
   noNewer: ['No tenemos una medición más nueva', 'We have no newer reading', 'Não temos uma medição mais nova', '더 새로운 측정값이 없습니다'],
   nextDue: ['Próxima medición: cerca de las {h}', 'Next reading: around {h}', 'Próxima medição: por volta das {h}', '다음 측정 예상: {h}경'],

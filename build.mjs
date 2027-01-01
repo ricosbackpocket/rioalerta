@@ -7,6 +7,7 @@ import { upstream, downstream, CELLS } from './config/rivers.js';
 import { LAG, LAG_YEARS } from './config/lag.js';
 import { ROADS } from './config/roads.js';
 import * as X from './config/local.js';
+import { CORRECCIONES } from './config/correcciones.js';
 import { BOT } from './config/bot.js';
 import { LANGS, MENU, LOCALE, SECTIONS, PAGES, strings, STEPS, KIT, HEAT, PT, COUNTRY } from './config/i18n.js';
 import { SITE, NAME, SHORT, CONTACT, ADMIN_PATH } from './config/site.js';
@@ -59,7 +60,8 @@ out('/icon/icono.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 
 for (const d of ['og', 'icon']) if (existsSync('web/' + d)) cpSync('web/' + d, `${DIST}/${d}`, { recursive: true });
 
 const far = (a, b) => km(BY_SLUG[a], BY_SLUG[b]), line = (fn, s) => { const l = fn(s, far).map(o => [o, far(s, o), ...(fn === upstream && LAG[`${o}>${s}`] || [])]); return l.length ? l : undefined; };
-const regions = REGIONS.map(r => ({ ...r, limiteSalto: limiteSalto(r), bol: r.dmh && r.cc === 'PY' && r.river === 'Paraguay' ? 1 : undefined, vial: r.cc === 'AR' && VIAL.includes(r.prov) || undefined, hasLevel: !!(mide(r) || r.ref || X.MANUAL_LEVELS[r.slug]) || undefined, page: r.gauge && page(r.gauge), refKm: r.ref && km(r, BY_SLUG[r.ref]), near: nearby(r), cell: r.slug in CELLS || undefined, ups: line(upstream, r.slug), downs: line(downstream, r.slug), manual: X.MANUAL_LEVELS[r.slug], phones: X.PHONES[r.cc].filter(p => !p.check), phNo: X.PHONES[r.cc].filter(p => p.check).map(({ es, en, ko }) => ({ es, en, ko })).find(Boolean), local: X.LOCAL_PHONES[r.slug], shelters: X.SHELTERS[r.slug], donate: X.DONATE[r.slug], barrios: X.BARRIOS[r.slug], cross: (l => l.length ? l : undefined)(X.CROSSINGS.filter(c => c.regs.includes(r.slug))), record: X.RECORDS[r.slug], bot: BOT.cc.includes(r.cc) || undefined, fcIna: CON_INA[r.slug], ...ina(r.slug) }));
+const corr = Object.groupBy(CORRECCIONES.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at)), c => c.slug);
+const regions = REGIONS.map(r => ({ ...r, limiteSalto: limiteSalto(r), bol: r.dmh && r.cc === 'PY' && r.river === 'Paraguay' ? 1 : undefined, vial: r.cc === 'AR' && VIAL.includes(r.prov) || undefined, hasLevel: !!(mide(r) || r.ref || X.MANUAL_LEVELS[r.slug]) || undefined, page: r.gauge && page(r.gauge), refKm: r.ref && km(r, BY_SLUG[r.ref]), near: nearby(r), cell: r.slug in CELLS || undefined, ups: line(upstream, r.slug), downs: line(downstream, r.slug), manual: X.MANUAL_LEVELS[r.slug], phones: X.PHONES[r.cc].filter(p => !p.check), phNo: X.PHONES[r.cc].filter(p => p.check).map(({ es, en, ko }) => ({ es, en, ko })).find(Boolean), local: X.LOCAL_PHONES[r.slug], shelters: X.SHELTERS[r.slug], donate: X.DONATE[r.slug], barrios: X.BARRIOS[r.slug], cross: (l => l.length ? l : undefined)(X.CROSSINGS.filter(c => c.regs.includes(r.slug))), record: X.RECORDS[r.slug], corr: corr[r.slug], bot: BOT.cc.includes(r.cc) || undefined, fcIna: CON_INA[r.slug], ...ina(r.slug) }));
 const rioPt = s => ({ Uruguay: 'Uruguai', Paraguay: 'Paraguai' })[s] || s;
 const sia = Object.fromEntries(EST.l.filter(x => x[8]?.z && x[0].startsWith('sia:')).map(x => [x[8].z, x[0]]));
 let count = 0; const urls = [], faltan = {};
