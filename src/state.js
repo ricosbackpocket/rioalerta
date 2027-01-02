@@ -5,7 +5,7 @@ import { emptyState } from './collect.js';
 // top y reg: lectura y escritura. read: solo lectura. set: solo escritura (null borra el valor, si falta se conserva).
 const USES = {
   dmhfc: { top: ['dmhfc'] }, salto: { top: ['sg'] },
-  levels: { reg: ['lv'] }, sgb: { reg: ['lv', 'ser', 'hist'] }, sg: { reg: ['lv', 'ser', 'hist'] }, dmh: { reg: ['lv', 'ser', 'hist'], set: ['tr', 'cal'] }, details: { top: ['partial'], reg: ['ser', 'fc', 'q'] },
+  levels: { top: ['pna'], reg: ['lv'] }, sgb: { reg: ['lv', 'ser', 'hist'] }, sg: { reg: ['lv', 'ser', 'hist'] }, dmh: { reg: ['lv', 'ser', 'hist'], set: ['tr', 'cal'] }, details: { top: ['partial'], reg: ['ser', 'fc', 'q'] },
   ina: { top: ['inaPart'], reg: ['fc'] }, calc: { read: ['lv', 'ser', 'rain', 'wx'], set: ['tr', 'cal'] },
   flow: { reg: ['lv', 'ser', 'q'] }, weather: { set: ['wx'] }, dry: { set: ['dry', 'rain'] },
   alertsSmn: { top: ['alerts', 'miss'] }, alertsWmo: { top: ['alerts', 'miss'] }, news: { top: ['news', 'down'] }, news2: { top: ['news', 'down'] },

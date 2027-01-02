@@ -47,7 +47,7 @@ Para ver datos actuales, corré `node dev.mjs` y abrí http://localhost:4173/es/
 2. Creá un proyecto de Pages y una base con `npx wrangler d1 create mi-base`. Ajustá los nombres y el identificador de D1 en los dos `wrangler*.toml`. Aplicá `schema.sql` a esa base.
 3. Guardá `ADMIN_KEY` en Pages. Si usás Telegram, apuntá `hook` en `config/bot.js` a la URL HTTPS de tu copia con la ruta `/api/telegram`. El Worker programado registra el webhook cuando tiene `TELEGRAM_BOT_TOKEN`.
 4. Probá primero con un sitio, una base y un bot separados de producción. Para generar las imágenes de las redes con tu dominio, corré `node og.mjs` con Chrome instalado antes de compilar.
-5. Compilá con `node build.mjs`. Publicá el sitio con `npx wrangler pages deploy --branch main` y el Worker con `npx wrangler deploy -c wrangler.cron.toml`.
+5. Compilá con `node build.mjs`. Publicá el sitio con `npx wrangler pages deploy --branch main` y los Workers con `npx wrangler deploy -c wrangler.pna.toml` y `npx wrangler deploy -c wrangler.cron.toml`, en ese orden: el segundo llama al primero, que lee la tabla de Prefectura desde San Pablo cuando RíoAlert no la recibe.
 
 Para dar de baja el bot, quitá el token del Worker para evitar que vuelva a registrar el webhook. Llamá a `deleteWebhook` en la API de Telegram con el token del bot y `drop_pending_updates=true`, que descarta los mensajes sin leer, y, en tu D1, ejecutá `DELETE FROM kv WHERE k = 'tg';`.
 
@@ -93,7 +93,7 @@ Use Node 24 or later. The two commands above build the site and run the tests of
 2. Create a Pages project and run `npx wrangler d1 create mi-base`. Set the names and D1 database ID in both `wrangler*.toml` files. Apply `schema.sql` to that database.
 3. Store `ADMIN_KEY` in Pages. For Telegram, set `hook` in `config/bot.js` to your HTTPS site URL followed by `/api/telegram`. The scheduled Worker registers the webhook once it has `TELEGRAM_BOT_TOKEN`.
 4. Test with a site, database and bot separate from production. To generate sharing images with your domain, run `node og.mjs` with Chrome installed before building.
-5. Run `node build.mjs`. Deploy the site with `npx wrangler pages deploy --branch main` and the Worker with `npx wrangler deploy -c wrangler.cron.toml`.
+5. Run `node build.mjs`. Deploy the site with `npx wrangler pages deploy --branch main` and the Workers with `npx wrangler deploy -c wrangler.pna.toml` and `npx wrangler deploy -c wrangler.cron.toml`, in that order: the second calls the first, which reads the Prefectura table from São Paulo when RíoAlert is not getting it.
 
 To disable the bot, remove the token from the Worker to prevent re-registration. Call the Telegram API’s `deleteWebhook` with the bot token and `drop_pending_updates=true`, which discards unread messages, then run `DELETE FROM kv WHERE k = 'tg';` in your D1 database.
 

@@ -19,10 +19,10 @@ before(async () => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const hoy = Date.parse('2026-12-30T03:00Z'), aviso = 'El valor cambió de golpe y no sabemos si es un error. Confirmalo en la fuente.';
-async function abrir(ruta, dataset, { rios = {}, obs = [], d24, ahora = hoy + 12 * 36e5 } = {}) {
+async function abrir(ruta, dataset, { rios = {}, obs = [], d24, g, ahora = hoy + 12 * 36e5 } = {}) {
   const html = leer(ruta + 'index.html'), slug = dataset.est;
   const datos = {
-    '/data/latest.js': { checked: { levels: ahora }, regions: { formosa: { lv: { at: new Date(ahora).toISOString(), v: 7, d24 } } }, alerts: [], news: [], social: [], errors: {} },
+    '/data/latest.js': { checked: { levels: ahora }, regions: { formosa: { lv: { at: new Date(ahora).toISOString(), v: 7, d24, g } } }, alerts: [], news: [], social: [], errors: {} },
     '/data/rios.js': { t: ahora, ...rios },
     [`/data/niveles/${slug}.js`]: { slug, desde: new Date(hoy - obs.length * 864e5).toISOString().slice(0, 10), obs },
   };
@@ -146,6 +146,11 @@ test('mapa con medidor, marea, ciudad y estaciones sin página propia', async ()
     assert.equal(html.includes(aviso), salto, id);
     if (salto) assert.match(html, /Confirmalo en la fuente\..*?<a href=/);
   }
+});
+
+test('el mapa avisa del salto de una zona aunque falte la medición de ayer', async () => {
+  const { ficha } = await abrir('/es/mapa/', { sec: 'atlas' }, { d24: null, g: 1 });
+  assert.ok(ficha('z:formosa').includes(aviso));
 });
 
 test('el inicio y el nivel de Formosa aplican el límite de la ciudad', async () => {

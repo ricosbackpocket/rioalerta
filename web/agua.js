@@ -590,8 +590,8 @@ function detalles(valor = carta()) {
   $('#aError').hidden = !mensaje;
   texto('#aError span', mensaje);
   if (soloSat) {
-    const ina = actual.src === 'ina' && lecturas.some(p => p.t < Date.parse(actual.at));
-    html('#aFuenteNivel', lecturas.length ? `${h(t.aLevel)}: ${[...ina ? [srcA({ ...actual, src: null })] : [], srcA(actual)].join('; ')}` : '');
+    const anterior = actual.res && lecturas.some(p => p.t < Date.parse(actual.at));
+    html('#aFuenteNivel', lecturas.length ? `${h(t.aLevel)}: ${[...anterior ? [srcA({ ...actual, src: R.dmh ? 'dmh' : null })] : [], srcA(actual)].join('; ')}` : '');
   } else texto('#aSinFc', fut.length ? '' : t.aNoFc);
   const l = pasada && en(toma.t);
   const aprox = l?.k === 'dia' || l?.k === 'entre' && l.q.t - l.p.t <= 1.1 * 864e5;

@@ -28,7 +28,7 @@ export function makeIO(now, cap, tg = false) {
   return { now: () => now, remaining: () => cap - used, smnLimit: tg ? 15 : 20, max: tg ? Math.min(34, cap - 2) : cap, clock: () => Date.now(), fetch: async (url, o) => {
     for (let hop = 0; hop < 5; hop++) {
       if (used >= cap) throw new Error('límite de consultas'); used++;
-      const r = await fetch(url, { ...o, redirect: 'manual' }), to = [301, 302, 303, 307, 308].includes(r.status) && r.headers.get('location'); if (!to) return r;
+      const r = await (o?.por || globalThis).fetch(url, { ...o, por: undefined, redirect: 'manual' }), to = [301, 302, 303, 307, 308].includes(r.status) && r.headers.get('location'); if (!to) return r;
       await r.body?.cancel(); url = new URL(to, url).href;
     }
     throw new Error('demasiadas redirecciones');
@@ -104,6 +104,8 @@ export default {
     // D1, reintentos, servicios llamados desde A, limpieza y avisos.
     const tg = !!env.TELEGRAM_BOT_TOKEN, cap = (tg ? 41 : 46) - retries - !!env.B - (line === 'A' && !!env.C) - purge - adminCost;
     const io = makeIO(now, cap, tg);
+    // La tabla de Prefectura la lee otro Worker, en San Pablo (src/pna.js). Cuenta como una consulta.
+    if (env.PNA) io.prefectura = async () => { const r = await io.fetch('https://pna/', { por: env.PNA }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
     try {
       const bot = await connect(io, env, tgRow ?? null).catch(() => undefined);
       try { done = await collect(env, io, owner, bot, head(top), { plan, row, line }) || {}; }

@@ -8,7 +8,7 @@ import { lineC, nextC } from './linea.js';
 import { ina, ideam, map, reports, sia } from './estaciones.js';
 import { ifrc, ops, gob } from './oficial.js';
 import catalog from '../config/estaciones.json' with { type: 'json' };
-import { rotation, emptyState, historyKey, run } from './collect.js';
+import { rotation, emptyState, historyKey, puerto, run } from './collect.js';
 import { head, headQuery, load, loadQuery, store, NOTIFY } from './state.js';
 import { changes, urgent } from './telegram.js';
 import { pending, queue, queueC } from './bot.js';
@@ -41,7 +41,7 @@ const ANSWERS = [
   [/mastodon/, () => TITLES.map((t, i) => ({ url: 'https://m.org/' + i, created_at: iso(i), account: { acct: 'vecina@m.org' }, content: `<p>${t}</p>` }))],
   [/CAP\/AR\.php/, () => '<rss><channel>' + [1, 2, 3].map(i => `<link>https://ssl.smn.gob.ar/feeds/CAP/x/${i}_Llanura_.xml</link>`).join('') + '</channel></rss>'],
   [/feeds\/CAP/, () => CAP(1)], [/py-dmh-es/, () => CAP(2).replace(/<(\/?)(?=[a-z])/g, '<$1cap:')], [/wmo_all/, () => WMO],
-  [/localidades$/, () => ({ datos: REGIONS.filter(r => r.gauge).map((r, i) => ({ localidad: { id: r.gauge, niveles: { alerta: 7.8, evacuacion: 8.3 } }, estado: { ultima: { valor: 5 + i / 20, medidoEn: iso(2) }, estadoNiveles: 'alerta', variacionM: { h24: .1, h72: .3 } } })) })],
+  [/localidades$/, () => ({ fuentes: [{ id: 'pna', actualizadoEn: iso(3), estado: 'sin_respuesta' }], datos: REGIONS.filter(r => r.gauge).map((r, i) => ({ localidad: { id: r.gauge, niveles: { alerta: 7.8, evacuacion: 8.3 } }, estado: { ultima: { valor: 5 + i / 20, medidoEn: iso(2) }, estadoNiveles: 'alerta', variacionM: { h24: .1, h72: .3 } } })) })],
   [/open-meteo/, () => REGIONS.map(r => ({ latitude: r.lat, longitude: r.lon, utc_offset_seconds: -10800, current: { time: hour(24), temperature_2m: 30, apparent_temperature: 33, precipitation: 0, weather_code: 3, wind_speed_10m: 9, wind_gusts_10m: 20 }, hourly: { time: Array.from({ length: 50 }, (_, i) => hour(i)), precipitation: Array(50).fill(.5) },
     daily: { time: Array.from({ length: 14 }, (_, i) => day(i)), precipitation_sum: Array(14).fill(45), precipitation_probability_max: Array(14).fill(60), weather_code: Array(14).fill(3), temperature_2m_min: Array(14).fill(20), temperature_2m_max: Array(14).fill(33), wind_gusts_10m_max: Array(14).fill(40), apparent_temperature_max: Array(14).fill(36) } }))],
   [/usgs/, () => ({ features: [1, 2].map(i => ({ properties: { mag: 5 + i, time: T, place: 'Salta', url: 'https://earthquake.usgs.gov/' + i }, geometry: { coordinates: [-65, -24, 10] } })) })],
@@ -55,7 +55,7 @@ const answer = async u => {
 export const TASKS = ['levels', 'alertsSmn', 'news', 'news2', 'social', 'alertsWmo', 'quakes', 'weather', 'gdacs', 'sgb', 'sg', 'dmh', 'dmhfc', 'ina', 'details', 'flow', 'dry', 'calc', 'roads'];
 // Devuelve lo que quedó, para la prueba.
 export async function warm() {
-  const st = emptyState(), io = { now: () => new Date(T), signal: () => undefined, fetch: answer }; let mem = {}, seen = {};
+  const st = emptyState(), io = { now: () => new Date(T), signal: () => undefined, fetch: answer, prefectura: async () => ({ p: Object.fromEntries(REGIONS.filter(r => r.gauge).map(r => [puerto(r.gauge), [6, iso(1), 5.9, iso(4), 7, 8]])), v: 1 }) }; let mem = {}, seen = {};
   for (const r of REGIONS) st.regions[r.slug] = { lv: { v: 6, at: iso(26), st: '' }, ser: { from: day(-37), vals: Array.from({ length: 45 }, (_, i) => 5 + i / 40) } };
   for (const task of TASKS) for (const d of rotation(task, new Date(T))) {
     io.now = () => d;

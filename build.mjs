@@ -53,7 +53,15 @@ const js = [readFileSync('web/pure.js', 'utf8'), textoEvento, esRepetida, readFi
 out('/sw.js', sw.replaceAll('%VER%', ver)); out(`/a/app.${ver}.js`, js); out(`/a/style.${ver}.css`, css); out(`/a/rutas.${ver}.json`, JSON.stringify(ROADS));
 for (const k in ext) out(`/a/${k}.${ver}.js`, ext[k]);
 const EST = JSON.parse(readFileSync('config/estaciones.json', 'utf8')); out(`/a/est.${ver}.json`, JSON.stringify(EST));
-const ina = z => { const e = EST.l.find(x => x[8]?.z === z && x[0].startsWith('ina:')); return e && { ina: e[0].slice(4), inaA: e[6] ?? undefined, inaE: e[7] ?? undefined }; };
+// En orden de preferencia. Solo el INA aporta umbrales para las zonas.
+function respaldos(r) {
+  const l = [], buscar = src => EST.l.find(x => x[8]?.z === r.slug && x[0].startsWith(src + ':'));
+  const ina = r.gauge && buscar('ina'), sia = r.dmh && buscar('sia');
+  if (ina) l.push({ src: 'ina', id: ina[0].slice(4), a: ina[6], e: ina[7] });
+  if (r.sgbId) l.push({ src: 'sgb', id: r.sgbId.slice(4), q: EST.l.find(x => x[0] === r.sgbId)[8].q });
+  if (sia) l.push({ src: 'sia', id: sia[0].slice(4) });
+  return l.length ? { resp: l, ina: ina ? l[0].id : undefined } : {}; // estacion.js también consulta r.ina
+}
 if (existsSync('.data/latest.json')) { const D = JSON.parse(readFileSync('.data/latest.json', 'utf8')); D.social = (D.social || []).filter(x => publicable(x.t)); out('/data/snapshot.json', JSON.stringify(D)); } else out('/data/snapshot.json', '{"v":1,"regions":{},"alerts":[],"news":[],"social":[],"checked":{},"errors":{}}');
 // Ícono para buscadores y pestañas: el mismo dibujo, en un .ico (con el PNG adentro) y en SVG.
 out('/icon/icono.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#0a4a5c"/><path d="M12 4h8v24h-8z" fill="#fff"/><path d="M12 8h5v2h-5zm0 5h5v2h-5zm0 10h5v2h-5z" fill="#c3161c"/><path d="M0 18q4-3 8 0t8 0 8 0 8 0v14H0z" fill="#f2b134" opacity=".9"/></svg>`);
@@ -62,7 +70,7 @@ for (const d of ['og', 'icon']) if (existsSync('web/' + d)) cpSync('web/' + d, `
 
 const far = (a, b) => km(BY_SLUG[a], BY_SLUG[b]), line = (fn, s) => { const l = fn(s, far).map(o => [o, far(s, o), ...(fn === upstream && LAG[`${o}>${s}`] || [])]); return l.length ? l : undefined; };
 const corr = Object.groupBy(CORRECCIONES.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at)), c => c.slug);
-const regions = REGIONS.map(r => ({ ...r, limiteSalto: limiteSalto(r), bol: r.dmh && r.cc === 'PY' && r.river === 'Paraguay' ? 1 : undefined, vial: r.cc === 'AR' && VIAL.includes(r.prov) || undefined, hasLevel: !!(mide(r) || r.ref || X.MANUAL_LEVELS[r.slug]) || undefined, page: r.gauge && page(r.gauge), refKm: r.ref && km(r, BY_SLUG[r.ref]), near: nearby(r), cell: r.slug in CELLS || undefined, ups: line(upstream, r.slug), downs: line(downstream, r.slug), manual: X.MANUAL_LEVELS[r.slug], phones: X.PHONES[r.cc].filter(p => !p.check), phNo: X.PHONES[r.cc].filter(p => p.check).map(({ es, en, ko }) => ({ es, en, ko })).find(Boolean), local: X.LOCAL_PHONES[r.slug], shelters: X.SHELTERS[r.slug], donate: X.DONATE[r.slug], barrios: X.BARRIOS[r.slug], cross: (l => l.length ? l : undefined)(X.CROSSINGS.filter(c => c.regs.includes(r.slug))), record: X.RECORDS[r.slug], corr: corr[r.slug], bot: BOT.cc.includes(r.cc) || undefined, fcIna: CON_INA[r.slug], ...ina(r.slug) }));
+const regions = REGIONS.map(r => ({ ...r, limiteSalto: limiteSalto(r), bol: r.dmh && r.cc === 'PY' && r.river === 'Paraguay' ? 1 : undefined, vial: r.cc === 'AR' && VIAL.includes(r.prov) || undefined, hasLevel: !!(mide(r) || r.ref || X.MANUAL_LEVELS[r.slug]) || undefined, page: r.gauge && page(r.gauge), refKm: r.ref && km(r, BY_SLUG[r.ref]), near: nearby(r), cell: r.slug in CELLS || undefined, ups: line(upstream, r.slug), downs: line(downstream, r.slug), manual: X.MANUAL_LEVELS[r.slug], phones: X.PHONES[r.cc].filter(p => !p.check), phNo: X.PHONES[r.cc].filter(p => p.check).map(({ es, en, ko }) => ({ es, en, ko })).find(Boolean), local: X.LOCAL_PHONES[r.slug], shelters: X.SHELTERS[r.slug], donate: X.DONATE[r.slug], barrios: X.BARRIOS[r.slug], cross: (l => l.length ? l : undefined)(X.CROSSINGS.filter(c => c.regs.includes(r.slug))), record: X.RECORDS[r.slug], corr: corr[r.slug], bot: BOT.cc.includes(r.cc) || undefined, fcIna: CON_INA[r.slug], ...respaldos(r) }));
 const rioPt = s => ({ Uruguay: 'Uruguai', Paraguay: 'Paraguai' })[s] || s;
 const sia = Object.fromEntries(EST.l.filter(x => x[8]?.z && x[0].startsWith('sia:')).map(x => [x[8].z, x[0]]));
 let count = 0; const urls = [], faltan = {};

@@ -26,6 +26,8 @@ const caja = `
   const url = s => '/' + s, d24 = () => '', at = x => x.at, dh = s => s, day = s => s, srcTx = () => 'fuente', wxOf = () => 0, risksOf = () => [], riskPill = () => '', dk = k => new Date(k - 108e5).toISOString().slice(0, 10);
   const fixed = () => null, late = () => '', lateP = s => '<p class="late">' + s + '</p>', PRE = () => '', INA = '', A = () => '', tzl = () => '', locm = '', alOf = () => [], rk = () => () => false, fcBad = () => false, issued = () => '', dmhHtml = () => '', repHtml = () => '';
   ${linea('const old = ')}
+  ${linea('const esSalto = ')}
+  ${linea('const saltoDe = ')}
   ${bloque('function lv(r)')}
   ${linea('const cur = ')}
   ${linea('const fuera = ')}
@@ -68,6 +70,10 @@ for (const [i, L] of ['es', 'en', 'pt', 'ko'].entries()) {
   // Sin ninguna vigente no hay cuenta, pero se dice por qué. Sin vencidas, nada que avisar.
   const sola = correr([todas[5]], t).portada; assert(!sola.includes('class="risk') && sola.includes(aviso('vencida')), L);
   assert(!correr(todas.slice(0, 4), t).portada.includes(t.outN.split('{n}')[0].trim()), L);
+
+  // Un puerto con un cambio brusco entra en la cuenta con lo que se publicó, pero la portada lo nombra.
+  const saltos = correr([...todas.slice(0, 4), z('brusco', 3, 1, { d24: null, g: 1 }), z('brusca', 3, 1, { d24: -5 })], t).portada;
+  assert(saltos.includes(`<p class="late">brusco, brusca: ${t.salto}</p>`), L); assert(!portada.includes(t.salto), L);
 
   // «El río ya pasó ese margen»: medición vigente, posterior al pronóstico y en subida.
   const fc = { at: hace(10), kind: 'diario' }, m = lv => ({ r: {}, q: 'x', fc: [{ k: '2027-01-05', v: 7, lo: 6.8, hi: 7.4 }], d: { fc, lv: { v: 8, at: hace(1), d24: .1, ...lv } } }), dice = lv => fcHtml(m(lv)).includes(t.inaOver);

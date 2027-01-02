@@ -11,7 +11,7 @@ const put = (k, v) => sql.prepare('INSERT OR REPLACE INTO kv VALUES (?, ?)').run
 const tasks = new Set(); for (let m = 0; m < 1440; m++) for (const line of ['A', 'B']) { const k = due(new Date(Date.UTC(2026, 11, 28, 0, m)), line); if (k) tasks.add(k); }
 assert.equal(tasks.size, 20);
 
-const odd = 'comillas " \' barra \\ línea\n emoji 🌊 ñ $.wx \u2028', FIELDS = ['lv', 'ser', 'fc', 'tr', 'cal', 'q', 'hist', 'wx', 'dry', 'rain'], TOP = ['alerts', 'miss', 'news', 'down', 'social', 'roads', 'quakes', 'gdacs', 'partial', 'inaPart', 'dmhfc', 'sg'];
+const odd = 'comillas " \' barra \\ línea\n emoji 🌊 ñ $.wx \u2028', FIELDS = ['lv', 'ser', 'fc', 'tr', 'cal', 'q', 'hist', 'wx', 'dry', 'rain'], TOP = ['alerts', 'miss', 'news', 'down', 'social', 'roads', 'quakes', 'gdacs', 'partial', 'inaPart', 'dmhfc', 'sg', 'pna'];
 const zone = n => Object.fromEntries(FIELDS.map(f => [f, { n, a: null, t: odd, d: [1.5, null, -0.01] }]));
 const full = () => ({ ...emptyState(), regions: { formosa: zone(1), 'la-paz': { ...zone(2), tr: null, otro: 7 }, goya: {} }, ...Object.fromEntries(TOP.map(k => [k, [{ k, t: odd }]])), checked: { levels: 'x' }, errors: { dmh: odd }, bot: 'b', feeds: { viejo: 1 }, otro: { a: null } });
 

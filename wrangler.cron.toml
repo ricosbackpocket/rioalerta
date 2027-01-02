@@ -20,6 +20,11 @@ binding = "C"
 service = "mi-sitio-datos"
 entrypoint = "C"
 
+# Lectura directa de Prefectura, en San Pablo (wrangler.pna.toml). Se publica antes que este.
+[[services]]
+binding = "PNA"
+service = "mi-sitio-pna"
+
 [observability]
 enabled = true
 

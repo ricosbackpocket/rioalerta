@@ -52,35 +52,41 @@ function expire() { for (const r of C.regions) {
 expire();
 
 // Cada fuente se revisa por su cuenta: si una dejó de responder (horas de tolerancia), se avisa al lado de sus datos.
-const LIM = { ina: 10, calc: 5, roads: 4, flow: 14, levels: 1, sgb: 3, sg: 3, salto: 8, dmh: 8, dmhfc: 14, details: 12, alertsSmn: 1, alertsWmo: 2, weather: 3, dry: 36, quakes: 3, gdacs: 8, news: 3, news2: 4, social: 4 };
-const fresh = k => !!D && Date.now() - new Date(D.checked[k] || 0) < LIM[k] * 36e5;
-const okk = k => fresh(k) && !D.errors?.[k]; // la fuente contestó hace poco y sin error: solo así se puede decir que no pasa nada
+const LIM = { ina: 10, inaR: 8, siaR: 8, sgbR: 8, calc: 5, roads: 4, flow: 14, levels: 1, sgb: 3, sg: 3, salto: 8, dmh: 8, dmhfc: 14, details: 12, alertsSmn: 1, alertsWmo: 2, weather: 3, dry: 36, quakes: 3, gdacs: 8, news: 3, news2: 4, social: 4 };
+const revisado = k => RIOS[k]?.at || D?.checked[k], fresh = k => !!D && Date.now() - new Date(revisado(k) || 0) < LIM[k] * 36e5;
+const okk = k => fresh(k) && !RIOS[k]?.err && !D.errors?.[k]; // solo si contestó hace poco y sin error se puede decir que no pasa nada
 const lateP = s => `<p class="late">${I.warn}<span>${s}</span></p>`;
 // Al restar dos alturas decimales, 4,10 - 1,10 puede dar 2,9999999999999996.
 const esSalto = (cambio, limite) => Number.isFinite(cambio) && Math.abs(cambio) + 1e-9 >= limite;
-const golpe = x => esSalto(x.d24, x.r?.limiteSalto ?? 3) ? ' ⚠️' : ''; // en las listas va solo la marca: la explicación está en la página de ese lugar
-const avisoSalto = (cambio, limite, fuente) => esSalto(cambio, limite) ? lateP(`${t.salto} ${fuente}`) : '';
-const late = (k, r) => !D || fresh(k) ? '' : lateP(D.checked[k] ? f(t.late, { d: dh(D.checked[k], r) }) : t.lateNo);
+const saltoDe = x => !!x.g || esSalto(x.d24, x.r?.limiteSalto ?? 3);
+const golpe = x => saltoDe(x) ? ' ⚠️' : ''; // en las listas va solo la marca: la explicación está en la página de ese lugar
+const avisoSalto = (cambio, limite, fuente, x) => (x ? saltoDe(x) : esSalto(cambio, limite)) ? lateP(`${t.salto} ${fuente}`) : '';
+const late = (k, r) => !D || fresh(k) ? '' : lateP(revisado(k) ? f(t.late, { d: dh(revisado(k), r) }) : t.lateNo);
 
-// Respaldo: si un puerto lleva 30 horas o más sin medición nueva de RíoAlert, se usa la que publica el INA para ese mismo puerto, si es más nueva, con los umbrales del INA.
-let INAV = {}, INAR = null, INAT = 0, inaAt = 0, bk = null;
-const lag30 = z => !(T(D?.regions[z]?.lv?.at || '2000-01-01') > Date.now() - 30 * 36e5);
+// Los datos diarios del INA y SIAGUAPY y los de la DMH se comparan por día en UTC−3.
+let RIOS = {}, riosAt = 0, bk = null;
+const lag30 = z => !(T(D?.regions[z]?.lv?.at || '2000-01-01') > Date.now() - 30 * 36e5), diaRio = ms => Math.floor((ms - 108e5) / DAY);
 function own2(z) {
-  const o = D?.regions[z]?.lv, r = bySlug[z], q = r?.ina && INAV[r.ina]; if (!q || !lag30(z) || (o?.at && T(o.at) >= q[1])) return o;
-  // El INA fecha casi todas sus mediciones por día, a la medianoche argentina: se muestra el día, sin hora. Los umbrales son solo los que publica él.
-  return { a: r.inaA, e: r.inaE, mx: o?.mx, mxd: o?.mxd, v: PURE.r2(q[0]), at: new Date(q[1] - 108e5).toISOString().slice(0, 19) + '-03:00', d24: Number.isFinite(q[2]) ? q[2] : undefined, day: true, src: 'ina' };
+  const o = D?.regions[z]?.lv, l = bySlug[z]?.resp;
+  if (l && lag30(z)) for (const { src, id, a = null, e = null } of l) {
+    const res = src + 'R', q = RIOS[res]?.v?.[id], day = src !== 'sgb';
+    if (!Number.isFinite(q?.[0]) || !Number.isFinite(q[1]) || q[1] <= 0 || q[1] > Date.now() || Date.now() - q[1] > 5 * DAY) continue;
+    if (o?.at && (day || o.day ? diaRio(q[1]) <= diaRio(T(o.at)) : q[1] <= T(o.at))) continue;
+    const fecha = new Date(q[1] - 108e5).toISOString();
+    return { src, res, day, a, e, mx: o?.mx, mxd: o?.mxd, v: PURE.r2(q[0]), at: src === 'sia' ? fecha.slice(0, 10) : fecha.slice(0, 19) + '-03:00', d24: Number.isFinite(q[2]) ? q[2] : undefined };
+  }
+  return o;
 }
 // Entre dos respuestas del mismo archivo vale entera la que el servidor armó después (t): una copia vieja no pisa a la que ya se veía, ni borra un error o un aviso.
 const keep = (a, b) => (a?.t || 0) > (b.t || 0) ? a : b;
-// Toma las mediciones del INA de una respuesta de rios.js. Se reemplazan todas, porque el INA corrige valores ya publicados.
+// Toma las mediciones y la hora de cada lectura de rios.js. Son independientes de las tareas de latest.js.
 function feed(j) {
-  if (!j || (j.t || 0) < INAT) return; INAT = j.t || 0; INAR = j.ina?.at ? { at: j.ina.at, err: j.ina.err } : null;
-  INAV = Object.fromEntries(Object.entries(j.ina?.v || {}).filter(([, q]) => Number.isFinite(q[0]) && q[1] < Date.now() + 36e5));
+  if (j) RIOS = keep(RIOS, { t: j.t, inaR: j.ina, siaR: j.sia, sgbR: j.sgb });
 }
 // Los datos de una zona con la medición que se muestra: con el respaldo, el gráfico termina en ella.
-const dat = z => { const o = own2(z), d = D.regions[z], b = D.dmhfc, v = b?.v?.[z], e = v && !d?.fc ? { ...d, fc: { src: 'dmh', kind: 'dmh', at: b.em, pts: v } } : d; return o?.src === 'ina' ? { ...e, lv: o, tr: null } : e; };
+const dat = z => { const o = own2(z), d = D.regions[z], b = D.dmhfc, v = b?.v?.[z], e = v && !d?.fc ? { ...d, fc: { src: 'dmh', kind: 'dmh', at: b.em, pts: v } } : d; return o && o !== d?.lv ? { ...e, lv: o, tr: null } : e; };
 async function backup() {
-  if (!D || SEC === 'atlas' || SEC === 'est' || Date.now() - inaAt < 9e5 || !(R ? [R, ...sel.map(s => bySlug[s]), ...[...(R.ups || []), ...(R.downs || [])].map(o => bySlug[o[0]]), ...(R.near || []).map(o => bySlug[o.slug])] : C.regions).flatMap(r => [r, bySlug[r?.ref]]).some(r => r?.ina && lag30(r.slug))) return; inaAt = Date.now();
+  if (!D || SEC === 'atlas' || SEC === 'est' || Date.now() - riosAt < 9e5 || !(R ? [R, ...sel.map(s => bySlug[s]), ...[...(R.ups || []), ...(R.downs || [])].map(o => bySlug[o[0]]), ...(R.near || []).map(o => bySlug[o.slug])] : C.regions).flatMap(r => [r, bySlug[r?.ref]]).some(r => r?.resp?.length && lag30(r.slug))) return; riosAt = Date.now();
   try { const r = await fetch('/data/rios.js', { cache: 'no-cache', signal: wait(12000) }); if (!r.ok) throw 0; feed(await r.json()); render(); bar(); past(); $$('.chart').forEach(c => { if (!c.contains(document.activeElement)) draw(c); }); } catch { /* sigue lo que había */ }
 }
 // Historial de un puerto: niveles de hasta 400 días y lo que decían el INA y nuestra cuenta cada día. Se pide solo en la página del nivel.
@@ -107,10 +113,10 @@ const cur = x => x.k === 'own' && !old(x.at, x.day ? 3 : 1.5);
 const fuera = x => x.k === 'own' && !cur(x);
 const DMH = 'https://www.meteorologia.gov.py/nivel-rio/indexconvencional.php';
 // Estados: E evacuación, A alerta, B debajo de alerta, R máximo histórico y D medición sin umbrales publicados, P prensa, N sin medición
-const state = x => x.k === 'press' ? 'P' : x.v == null ? 'N' : x.d != null && x.v >= x.d || x.e != null && x.v >= x.e ? 'E' : x.a != null && x.v >= x.a ? 'A' : x.a != null || x.e != null || x.d != null ? 'B' : x.mx != null && x.v >= x.mx ? 'R' : 'D';
+const state = x => x.k === 'press' ? 'P' : x.v == null ? 'N' : x.d != null && x.v >= x.d || x.e != null && x.v >= x.e ? 'E' : x.a != null && x.v >= x.a ? 'A' : x.a != null || flo(x) && (x.e != null || x.d != null) ? 'B' : x.mx != null && x.v >= x.mx ? 'R' : 'D';
 // En Brasil y Uruguay el nivel más alto publicado es el de inundación: cada texto dice cuál es.
 const flo = x => ['sgb', 'sg'].includes(x?.src), txf = (k, x) => flo(x) && t[k + 'F'] || t[k], stN = (s, x) => s === 'E' && x?.d != null && x.v >= x.d ? t.siD : x?.src === 'sia' && 'AE'.includes(s) ? t['si' + s] : s === 'B' && x?.a != null ? t.stB : txf('st' + s, x);
-const pill = (s, x) => `<span class="pill p${s}">${'EAR'.includes(s) ? I.warn : s === 'B' ? I.down : I.dash}${stN(s, x)}</span>`;
+const pill = (s, x, k = s === 'B' && saltoDe(x) ? 'N' : s) => `<span class="pill p${k}">${'EAR'.includes(k) ? I.warn : k === 'B' ? I.down : I.dash}${stN(s, x)}</span>`; // un valor que saltó no lleva la marca de tranquilo
 // De otro puerto: siempre con su nombre adelante. En los gráficos y las tablas, entre paréntesis: «Herradura (Formosa)».
 const nmL = m => m.q && m.q !== m.s ? `${m.r.name} (${bySlug[m.q].name})` : m.r.name;
 const sayR = x => { const s = say(x); return s && x.k === 'ref' ? `${x.r.name}: ${s}` : s; };
@@ -122,13 +128,17 @@ function say(x) {
 // Fuente y hora de una medición, en texto (para listas y mapa) y con enlace
 // Página de cada organismo que mide: [nombre, dirección de esa estación].
 const SGBR = 'https://sace.sgb.gov.br/', SGCT = 'https://www.saltogrande.org/';
-const FTE = (k, r) => ({ dmh: ['DMH Paraguay', DMH], ina: ['INA', INA], sgb: ['SGB Brasil', r?.sgb ? `${SGBR}niveis/relatorio.php?${r.sgb}` : SGBR], sg: ['Salto Grande (CTM)', r?.sg ? `${SGCT}datos_estacion.php?estacion=${r.sg}` : SGCT] })[k];
+const FTE = (k, r) => { const q = r?.sgb || r?.resp?.find(o => o.src === 'sgb')?.q; return { sia: ['SIAGUAPY (Paraguay)', 'https://siaguapy.mades.gov.py/monitoreo-cuencas-y-acuiferos/mapa'], dmh: ['DMH Paraguay', DMH], ina: ['INA', INA], sgb: ['SGB Brasil', q ? `${SGBR}niveis/relatorio.php?${q}` : SGBR], sg: ['Salto Grande (CTM)', r?.sg ? `${SGCT}datos_estacion.php?estacion=${r.sg}` : SGCT] }[k]; };
 const kZ = r => r.dmh ? 'dmh' : r.sgb ? 'sgb' : r.sg ? 'sg' : 'levels', mide = r => !!(r.gauge || r.dmh || r.sgb || r.sg), srcZ = r => { const o = FTE(kZ(r), r); return o ? A(o[1], o[0]) : A(PNA, 'Prefectura Naval'); }, srcZt = r => (FTE(kZ(r), r) || ['Prefectura Naval'])[0];
-const srcTx = x => x.k === 'press' ? x.src.n : flo(x) ? FTE(x.src)[0] : x.src === 'dmh' ? 'DMH Paraguay' : x.src === 'ina' ? 'INA' : `Prefectura Naval, ${t.via} RíoAlert`, srcF = x => { const o = FTE(x.src, x.r); return A(o[1], o[0]); }, srcG = x => flo(x) ? srcF(x) : x.src === 'dmh' ? A(DMH, 'DMH Paraguay') : x.src === 'ina' ? A(INA, 'INA') : PRE1(), srcA = x => flo(x) ? srcF(x) : x.src === 'dmh' ? A(DMH, 'DMH Paraguay') : x.src === 'ina' ? A(INA, 'INA') : `Prefectura Naval, ${t.via} ${A(x.r.page, 'RíoAlert')}`;
-// Qué lectura avala una medición: la de RíoAlert, la de DMH o, con el respaldo, la del INA (cada 2 horas; se toleran 8).
-const kL = x => x.src === 'ina' ? null : flo(x) ? x.src : x.day ? 'dmh' : 'levels', chkL = x => x.src === 'ina' ? INAR?.at : D.checked[kL(x)], inaOk = () => !!INAR && Date.now() - new Date(INAR.at) < 288e5;
-const okL = x => x.src === 'ina' ? inaOk() && !INAR.err : okk(kL(x)), lateL = (x, r) => x.src !== 'ina' ? late(kL(x), r) : inaOk() ? '' : lateP(INAR ? f(t.late, { d: dh(INAR.at, r) }) : t.lateNo);
-const PRE = () => `${A(PNA, 'Prefectura Naval')}, ${t.via} ${A('https://rioalert.com.ar/', 'RíoAlert')}`, PRE1 = () => `Prefectura Naval, ${t.via} ${A('https://rioalert.com.ar/', 'RíoAlert')}`;
+const directa = x => x.dir === 1 ? t.dirV : t.dirN;
+const srcTx = x => x.k === 'press' ? x.src.n : x.src ? FTE(x.src)[0] : `Prefectura Naval, ${x.dir ? directa(x) : t.via + ' RíoAlert'}`;
+const srcF = x => { const [n, u] = FTE(x.src, x.r); return A(u, n); };
+const srcA = x => x.src ? srcF(x) : x.dir ? `${A(PNA, 'Prefectura Naval')}, ${directa(x)}` : `Prefectura Naval, ${t.via} ${A(x.r.page, 'RíoAlert')}`, srcG = x => x.src || x.dir ? srcA(x) : PRE1();
+// Cada respaldo se revisa con la hora de su propia fuente en rios.js (8 horas de tolerancia).
+const kL = x => x.res || x.src || 'levels', chkL = x => revisado(kL(x)), okL = x => okk(kL(x)), lateL = (x, r) => late(kL(x), r);
+// Para los totales: de dónde salieron las alturas de los puertos argentinos que se están mostrando.
+const PRE = () => { const l = Object.values(D?.regions || {}).map(r => r.lv).filter(x => x && !x.src), q = l.filter(x => x.dir); return [A(PNA, 'Prefectura Naval'), ...q.length ? [directa(q[0])] : [], ...!l.length || q.length < l.length ? [`${t.via} ${A('https://rioalert.com.ar/', 'RíoAlert')}`] : []].join(', '); };
+const PRE1 = () => `Prefectura Naval, ${t.via} ${A('https://rioalert.com.ar/', 'RíoAlert')}`;
 // Una medición vieja no puede parecer actual: la edad va al lado del número. Las diarias no traen hora: se cuentan por día.
 function aged(x) {
   if (!['own', 'ref'].includes(x.k) || x.v == null) return ''; const H = (Date.now() - T(x.at)) / 36e5;
@@ -138,7 +148,7 @@ function aged(x) {
 // Con 12 horas o más (dos días si se mide una vez por día) la etiqueta no alcanza: se avisa con una frase.
 const isOld = x => !!aged(x) && (x.day ? T(dk(Date.now(), x.r)) - T(dk(T(x.at), x.r)) > 1.5 * DAY : Date.now() - T(x.at) >= 432e5), agedP = x => isOld(x) ? lateP(f(t.oldSay, { a: aged(x) })) : agedB(x);
 const agedB = x => (s => s ? `<span class="aged">${I.warn}${s}</span>` : '')(aged(x)), Mo = x => M(x.v) + (s => s ? ` (${s})` : '')(aged(x));
-const at = x => x.day || x.k === 'press' ? day(x.at, x.r) : dh(x.at, x.r), d24 = x => Number.isFinite(x.d24) ? `${cm(x.d24 * 100)} ${t.in24}${golpe(x)}` : '';
+const at = x => x.day || x.k === 'press' ? day(x.at, x.r) : dh(x.at, x.r), d24 = x => Number.isFinite(x.d24) ? `${cm(x.d24 * 100)} ${t.in24}${golpe(x)}` : golpe(x);
 const shr = (id, name) => `<button class="shr" data-share="${id}" aria-label="${h(f(t.shareWhat, { s: name }))}">${I.share}<span>${t.share}</span></button>`;
 const head = (id, name, link) => `<div class="sh"><h2>${name}</h2>${link && SEC !== id && R ? `<a href="${url(R.slug, id)}">${t.seeAll}</a>` : ''}${BRIEF ? '' : shr(id, name)}</div>`;
 
@@ -213,7 +223,7 @@ function hero() {
     b += `<p class="big">${n(x.v)}<small>m</small></p>${agedP(x)}`;
     if (press) b += `<p class="chg"><b>${cm(x.delta)}</b> ${t.sinceReport}</p><p class="when">${t.reported}: ${S({ ...x.src, d: x.at })}</p>`;
     else {
-      b += avisoSalto(x.d24, x.r.limiteSalto, srcA(x));
+      b += avisoSalto(x.d24, x.r.limiteSalto, srcA(x), x);
       const p = Number.isFinite(x.d24) ? [`<b>${cm(x.d24 * 100)}</b> ${t.in24}`] : []; if (x.d24 && !x.day && SEC !== 'home') p.push(`${n(Math.abs(x.d24) * 100 / 24, 1)} cm ${t.perHour}`);
       if (x.prev && SEC !== 'home') p.push(`${cm(Math.round((x.v - x.prev.v) * 100))} ${t.sincePrev} (${day(x.prev.at) === day(x.at) ? hm(x.prev.at) : dh(x.prev.at)})`);
       // La próxima se anuncia solo si el puerto viene midiendo cada tres o cuatro horas. Si ya pasaron dos turnos, no hay nada más nuevo y se dice así.
@@ -226,6 +236,7 @@ function hero() {
   if (SEC === 'level' && x.k !== 'ref') for (const c of R.corr || []) {
     if (T(c.at) <= Date.now() && !old(c.at, 31)) b += `<p class="when">${h(f(t.corr, { o: c.org, d: dh(c.at), v: M(c.v), a: M(c.de) }))} ${t.source}: ${S(c.src)}</p>`;
   }
+  if (SEC === 'level' && mide(x.r || {}) && !(D?.pna && x.r.gauge)) { const o = FTE(kZ(x.r), x.r) || ['Prefectura Naval', PNA]; b += `<p class="when">${t.avL} ${A(o[1], o[0])}</p>`; }
   b += tzP('when');
   b += `<div class="btns"><button class="btn pri" data-share="top">${I.share}${t.share}</button><a class="btn" href="${url(R.slug, 'evac')}">${t.evac}</a></div>`;
   return `<div class="wrap${x.v == null ? ' solo' : ''}"><div class="txt">${b}</div>${x.v != null ? `<div class="scene">${scene(x)}</div>` : ''}</div>`;
@@ -239,7 +250,7 @@ const NOW = {
     if (!R.hasLevel) return null; const x = lv(R), u = url(R.slug, 'level'), press = x.k === 'press', near = x.k === 'ref' ? `<p>${h(f(t.refSay, { n: x.r.name, km: R.refKm }))}</p>` : '';
     if (x.v == null || (!press && old(x.at, x.day ? 3 : 1.5))) return { s: 'N', b: t.nRiver0, p: `${near}<p>${h(x.v == null ? say(x) : `${M(x.v)}, ${at(x)}`)}</p>`, src: `${t.source}: ${x.v != null ? srcA(x) : srcZ(R)}`, u, k: x.v != null ? kL(x) : kZ(R) };
     const st = state(x), d = Math.round((x.d24 ?? NaN) * 100), mv = press || !Number.isFinite(d) ? '' : d ? f(d > 0 ? t.nUp : t.nDown, { x: cm(d) }) : t.nFlat, m = x.k === 'own' ? model(R.slug) : null, fc0 = m?.fc?.length && !fcBad(m.d) ? inaPk(m) : null, fc = fc0 && (m.d.fc.src === 'dmh' || x.v <= fc0[3]) ? fc0 : null;
-    return { s: x.k === 'ref' ? 'EAR'.includes(st) ? 'A' : 'N' : st === 'E' ? 'E' : 'AR'.includes(st) ? 'A' : st === 'B' && okL(x) ? 'B' : 'N', b: h((!press && sayR(x)) || f(t.nRiver, { r: x.r.river, v: M(x.v) })), p: `${near}${isOld(x) ? agedP(x) + '<p>' : `<p>${agedB(x)} `}${press ? say(x) : mv}${fc ? ` ${f(fc.say, { v: M(fc[1]), d: day(fc[0]), lo: M(fc[2]), hi: M(fc[3]) })}` : ''}</p>${x.src === 'ina' ? lateL(x) : ''}`, src: `${press ? `${t.source}: ${S({ ...x.src, d: x.at })}` : `${t.measured} ${at(x)}. ${t.source}: ${srcA(x)}`}${fc ? `, ${fcA(m.d.fc)}` : ''}`, u, k: press || isOld(x) ? null : kL(x) };
+    return { s: x.k === 'ref' ? 'EAR'.includes(st) ? 'A' : 'N' : st === 'E' ? 'E' : 'AR'.includes(st) ? 'A' : st === 'B' && okL(x) && !saltoDe(x) ? 'B' : 'N', b: h((!press && sayR(x)) || f(t.nRiver, { r: x.r.river, v: M(x.v) })), p: `${near}${isOld(x) ? agedP(x) + '<p>' : `<p>${agedB(x)} `}${press ? say(x) : mv}${fc ? ` ${f(fc.say, { v: M(fc[1]), d: day(fc[0]), lo: M(fc[2]), hi: M(fc[3]) })}` : ''}</p>`, src: `${press ? `${t.source}: ${S({ ...x.src, d: x.at })}` : `${t.measured} ${at(x)}. ${t.source}: ${srcA(x)}`}${fc ? `, ${fcA(m.d.fc)}` : ''}`, u, k: press || !x.res && isOld(x) ? null : kL(x) };
   },
   rain() {
     const w = wxDays(R), i = PURE.todayIdx(w?.days, hoy(R)), u = url(R.slug, 'rain'); if (i < 0) return { s: 'N', b: `${t.rain}: ${(D ? t.noInfo : t.loading).toLowerCase()}`, p: '', src: OMS(), u, k: 'weather' };
@@ -257,8 +268,8 @@ const NOW = {
     const all = (R.ups || []).filter(([s]) => mide(bySlug[s])); if (!all.length) return null;
     const ks = [...new Set(all.map(([s]) => kZ(bySlug[s])))], U = all.map(([s, km, a, b]) => ({ x: lv(bySlug[s]), a, b })).filter(o => cur(o.x)), m = U.filter(o => Number.isFinite(o.x.d24)), u = url(R.slug, 'level') + '#s-near';
     if (!m.length) return { s: 'N', b: t.nUpsQ, p: '', src: `${t.source}: ${[...new Set(all.map(([s]) => { const o = FTE(kZ(bySlug[s])); return o ? A(o[1], o[0]) : A(PNA, 'Prefectura Naval'); }))].join('; ')}`, u, k: ks };
-    const up = m.filter(o => o.x.d24 > .005).sort((p, q) => q.x.d24 - p.x.d24), o = up[0], src = [...new Set(m.map(o => srcG(o.x)))].join('; '), li = m.find(o => o.x.src === 'ina');
-    return { k: [...new Set(m.map(o => kL(o.x)).filter(Boolean))], s: o?.x.d24 >= .05 ? 'A' : !o && m.length === all.length && m.every(o => okL(o.x)) ? 'B' : 'N', b: up.length ? f(t.nUps, { k: up.length, n: m.length }) : t.nUps0, p: `${o ? `<p>${h(f(t.nTop, { n: o.x.r.name, x: cm(o.x.d24 * 100) + golpe(o.x) }))}${o.b == null ? '' : ' ' + f(t.nLag, { t: lagT(o.a, o.b) })}</p>` : ''}${li ? lateL(li.x) : ''}`, src: `${t.measured} ${at((o || m[0]).x)}. ${t.source}: ${src}`, u };
+    const up = m.filter(o => o.x.d24 > .005).sort((p, q) => q.x.d24 - p.x.d24), o = up[0], src = [...new Set(m.map(o => srcG(o.x)))].join('; ');
+    return { k: [...new Set(m.map(o => kL(o.x)).filter(Boolean))], s: o?.x.d24 >= .05 ? 'A' : !o && m.length === all.length && m.every(o => okL(o.x)) ? 'B' : 'N', b: up.length ? f(t.nUps, { k: up.length, n: m.length }) : t.nUps0, p: `${o ? `<p>${h(f(t.nTop, { n: o.x.r.name, x: cm(o.x.d24 * 100) + golpe(o.x) }))}${o.b == null ? '' : ' ' + f(t.nLag, { t: lagT(o.a, o.b) })}</p>` : ''}`, src: `${t.measured} ${at((o || m[0]).x)}. ${t.source}: ${src}`, u };
   },
   road() {
     const q = roadsOf(); if (!q) return null; const c = q.l.filter(x => x.s === 'cut'), o = c[0] || q.l[0], fuera = R.cc !== 'AR';
@@ -327,7 +338,7 @@ function flowOf(r) {
   const q = D?.regions[r.slug]?.q; if (!q || !r.cell || !fresh('flow')) return null; if (!q.ok) return { bad: 1 };
   const i = Math.round((T(dk(Date.now())) - T(q.from)) / DAY), a = q.vals[i], b = q.vals[i + 5]; if (i < 6 || i > 9 || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0) return null;
   // El caudal se calcula cada seis horas y el nivel llega más seguido: si la última medición ya lo contradice, no se muestra.
-  const x = lv(r), j0 = x.at ? Math.round((T(dk(x.at, r)) - T(q.from)) / DAY) : -1, against = (d, days, min) => { const z = q.vals[j0], p = q.vals[j0 - days], k = z / p, c = Math.round(d * 100); return Number.isFinite(d) && Number.isFinite(z) && p > 0 && (c >= min && k < .995 - 1e-9 || c <= -min && k > 1.03 + 1e-9); };
+  const x = lv(r), j0 = x.at ? Math.round((T(dk(T(x.at), r)) - T(q.from)) / DAY) : -1, against = (d, days, min) => { const z = q.vals[j0], p = q.vals[j0 - days], k = z / p, c = Math.round(d * 100); return Number.isFinite(d) && Number.isFinite(z) && p > 0 && (c >= min && k < .995 - 1e-9 || c <= -min && k > 1.03 + 1e-9); };
   if (against(x.d24, 1, 3) || against(x.d72, 3, 5)) return { bad: 1 };
   let k = i; for (let j = i; j < q.vals.length; j++) if (Number.isFinite(q.vals[j]) && q.vals[j] > q.vals[k]) k = j;
   const near = q.vals.slice(i, i + 6); if (!near.every(Number.isFinite)) return null;
@@ -349,7 +360,7 @@ function streamHtml(bare) {
   const item = ([r, k]) => { const x = lv(r), ok = cur(x), st = ok ? state(x) : 'N', q = flow && flowOf(r), own = r === R; if (ok) srcOf(x);
     // Si acá el río sube y el modelo baja, el porcentaje engaña: queda solo el caudal de hoy.
     const qs = !q?.a ? '' : q.top ? f(t.stQt, { p: pct(q.top.p), d: day(q.top.d) }) : ok && x.d24 > .005 && q.p < 0 ? '' : f(t.stQ5, { p: pct(q.p) });
-    return `<tr${own ? ' class="me"' : ''}><th scope="row">${own ? `<b>${h(r.name)}</b>` : `<a href="${url(r.slug)}">${h(r.name)}</a>`}${'EAR'.includes(st) ? ' ' + tag(st, x) : ''}<small>${[own ? t.stHere : k + ' km', ok ? at(x) : ''].filter(Boolean).join(' · ')}</small>${ok ? agedB(x) : ''}</th><td class="lv"><b>${ok ? M(x.v) : '–'}</b>${ok && Number.isFinite(x.d24) ? `<small>${cm(x.d24 * 100)}${golpe(x)}</small>` : ''}</td><td>${mm0(mm7(r, -7))} → <b>${mm0(mm7(r, 0))}</b></td>${flow ? `<td>${q?.a ? n(q.a, 0) : '–'}${qs ? `<small>${qs}</small>` : ''}</td>` : ''}</tr>`; };
+    return `<tr${own ? ' class="me"' : ''}><th scope="row">${own ? `<b>${h(r.name)}</b>` : `<a href="${url(r.slug)}">${h(r.name)}</a>`}${'EAR'.includes(st) ? ' ' + tag(st, x) : ''}<small>${[own ? t.stHere : k + ' km', ok ? at(x) : ''].filter(Boolean).join(' · ')}</small>${ok ? agedB(x) : ''}</th><td class="lv"><b>${ok ? M(x.v) : '–'}</b>${ok && (x.g || Number.isFinite(x.d24)) ? `<small>${Number.isFinite(x.d24) ? cm(x.d24 * 100) : ''}${golpe(x)}</small>` : ''}</td><td>${mm0(mm7(r, -7))} → <b>${mm0(mm7(r, 0))}</b></td>${flow ? `<td>${q?.a ? n(q.a, 0) : '–'}${qs ? `<small>${qs}</small>` : ''}</td>` : ''}</tr>`; };
   // Un grupo por río: los puertos de ríos distintos no están uno detrás del otro.
   const legs = (l, name) => [...new Set(l.map(o => o[0].river))].map(v => `<tbody><tr class="leg"><th colspan="${cols}" scope="rowgroup">${f(name, { r: h(v) })}</th></tr>${l.filter(o => o[0].river === v).map(item).join('')}</tbody>`).join('');
   const body = legs(U.slice().reverse(), t.stUp) + `<tbody>${item([R])}</tbody>` + legs(W, t.stDn), cw = D?.checked || {};
@@ -384,7 +395,7 @@ function drawUps(box) {
     const e = z.p[z.p.length - 1]; if (e) s += `<circle cx="${X(e.x)}" cy="${Y(e.v)}" r="4.500" fill="var(--ref)" stroke="var(--bg)" stroke-width="2"/>`;
     const leg = z.r.river !== last ? `<li class="leg">${f(t.riverIn, { r: h(z.r.river) })}</li>` : ''; last = z.r.river;
     const go = me ? '' : z.b == null ? (BRIEF ? '' : t.lagNo) : `<b>${f(t.lagIs, { t: lagT(z.a, z.b) })}</b> (${z.a === z.b ? f(t.lagTo1, { a: day(plus(td, z.b)) }) : f(t.lagTo, { a: day(plus(td, z.a)), b: day(plus(td, z.b)) })})`;
-    return `${leg}<li${me ? ' class="me"' : ''}><div class="uh"><span>${me ? `<b>${h(z.r.name)}</b> <small>${t.stHere}</small>` : `<a href="${url(z.r.slug)}">${h(z.r.name)}</a> <small>${z.km} km</small>`}</span><span class="uv3"><b>${z.own ? M(z.x.v) : '–'}</b> <small>${z.own ? `${Number.isFinite(z.x.d24) ? cm(z.x.d24 * 100) + golpe(z.x) + ' · ' : ''}<span class="ut">${at(z.x)}</span> ${agedB(z.x)}` : t.stN}</small></span></div>${go ? `<p class="sm">${go}</p>` : ''}<p class="sm mut">${BRIEF ? f(t.upShort, { a: mm0(a7), b: mm0(b7) }) : wet && T(td) - T(wet[0]) < 45 * DAY ? f(t.upRain, { d: day(wet[0]), v: n(wet[1], 0), a: mm0(a7), b: mm0(b7) }) : f(t.upRain0, { a: mm0(a7), b: mm0(b7) })}</p><svg viewBox="0 0 ${W} ${H}" style="height:${H}px" aria-hidden="true">${s}<path class="ch" stroke="var(--ink)" d="" opacity=".55"/></svg></li>`;
+    return `${leg}<li${me ? ' class="me"' : ''}><div class="uh"><span>${me ? `<b>${h(z.r.name)}</b> <small>${t.stHere}</small>` : `<a href="${url(z.r.slug)}">${h(z.r.name)}</a> <small>${z.km} km</small>`}</span><span class="uv3"><b>${z.own ? M(z.x.v) : '–'}</b> <small>${z.own ? `${Number.isFinite(z.x.d24) ? cm(z.x.d24 * 100) + golpe(z.x) + ' · ' : golpe(z.x) + ' '}<span class="ut">${at(z.x)}</span> ${agedB(z.x)}` : t.stN}</small></span></div>${go ? `<p class="sm">${go}</p>` : ''}<p class="sm mut">${BRIEF ? f(t.upShort, { a: mm0(a7), b: mm0(b7) }) : wet && T(td) - T(wet[0]) < 45 * DAY ? f(t.upRain, { d: day(wet[0]), v: n(wet[1], 0), a: mm0(a7), b: mm0(b7) }) : f(t.upRain0, { a: mm0(a7), b: mm0(b7) })}</p><svg viewBox="0 0 ${W} ${H}" style="height:${H}px" aria-hidden="true">${s}<path class="ch" stroke="var(--ink)" d="" opacity=".55"/></svg></li>`;
   }).join('')}</ol><div class="ux">${[-days, -Math.round(days / 2), 0, 6].map(k => `<span style="left:${X(T(plus(td, k))) / W * 100}%">${k ? day(plus(td, k)) : t.today}</span>`).join('')}</div>`; box._w = W;
   const li = $$('li:not(.leg)', box), rest = li.map(e => $('.uv3', e).innerHTML);
   box.onpointermove = box.onpointerdown = e => { const q = $('svg', box).getBoundingClientRect(), k = dk(Math.min(x1 - DAY * .5, Math.max(x0 + DAY * .5, x0 + (e.clientX - q.left) / W * (x1 - x0)))); if (!e.target.closest('svg')) return; li.forEach((e, i) => { const o = Z[i].p.find(p => p.k === k), w = Z[i].w.find(p => p[0] === k); $('.uv3', e).innerHTML = `<small>${day(k)}</small> <b>${o ? M(o.v) : '–'}</b> <small>${w ? n(w[1], 0) + ' mm' : ''}</small>`; $('.ch', e).setAttribute('d', `M${X(T(k))} 0V${H}`); }); };
@@ -494,7 +505,7 @@ function facts(m) {
   const { r, d, q } = m, li = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`, w = wxOf(r); let b = '';
   if (d) {
     const x = d.lv, per = x.v - m.first.v, el = Math.round((T(dk(T(x.at))) - T(m.first.k)) / DAY), X = { ...x, k: 'own', r: bySlug[q] };
-    b += `<p class="num">${M(x.v)}</p>${agedP(X)}<p>${q !== r.slug ? h(f(t.refGauge, { n: bySlug[q].name, km: r.refKm })) + '. ' : ''}${[d24(X), el > 1 ? `${cm(per * 100)} ${f(t.inPeriod, { n: el })}` : t.noHist, x.e != null ? f(txf(x.v >= x.e ? 'aboveE' : 'belowE', x), { x: M(Math.abs(x.v - x.e)) }) : ''].filter(Boolean).join(', ')}. ${x.e == null ? `${say(X)}${x.a == null ? ' ' + t.noTh : ''}` : ''}</p>${segP(X).replace('"when"', '"sm"')}${isOld(X) ? '' : lateL(x, r)}<dl>${li(t.measured, at(X))}${x.pub ? li(t.pub, `${dh(x.pub, r)} (RíoAlert)`) : ''}${li(t.checked, chkL(x) ? dh(chkL(x), r) : '–')}${li(t.srcLevel, flo(x) ? srcF(X) : x.src === 'ina' ? A(INA, 'INA') : x.day ? A(DMH, 'DMH Paraguay') : `${A(bySlug[q].page, 'RíoAlert')}<br>${A(PNA, 'Prefectura Naval Argentina')}`)}`;
+    b += `<p class="num">${M(x.v)}</p>${agedP(X)}<p>${q !== r.slug ? h(f(t.refGauge, { n: bySlug[q].name, km: r.refKm })) + '. ' : ''}${[d24(X), el > 1 ? `${cm(per * 100)} ${f(t.inPeriod, { n: el })}` : t.noHist, x.e != null ? f(txf(x.v >= x.e ? 'aboveE' : 'belowE', x), { x: M(Math.abs(x.v - x.e)) }) : ''].filter(Boolean).join(', ')}. ${x.e == null ? `${say(X)}${x.a == null ? ' ' + t.noTh : ''}` : ''}</p>${segP(X).replace('"when"', '"sm"')}${isOld(X) ? '' : lateL(x, r)}<dl>${li(t.measured, at(X))}${x.pub ? li(t.pub, `${dh(x.pub, r)} (RíoAlert)`) : ''}${li(t.checked, chkL(x) ? dh(chkL(x), r) : '–')}${li(t.srcLevel, x.src || x.dir ? srcA(X) : `${A(bySlug[q].page, 'RíoAlert')}<br>${A(PNA, 'Prefectura Naval Argentina')}`)}`;
     if (d.fc?.pts?.some(o => o[0] >= dk(Date.now()))) b += li(d.fc.src === 'dmh' ? t.dmhL : t.ina, `${issued(d.fc)}<br>${fcA(d.fc)}`);
   } else if (r.manual) b += `<p class="num">${M(r.manual.v)}</p><p>${cm(r.manual.delta)} ${t.sinceReport}. ${t.noSerie}</p><dl>${li(t.reported, day(r.manual.at))}${li(t.srcLevel, A(r.manual.src.u, r.manual.src.n))}`;
   else b += `<p>${t.noSerie}</p><dl>`;
@@ -570,7 +581,7 @@ const legendHtml = m0 => `${noInaP(m0)}<div class="legend cx">${m0.obs ? `<span>
 function graphBrief() {
   if (!D) return `<p>${t.loading}</p>`;
   sel.length = 0; addSel(R.slug); const m0 = model(R.slug), x = m0.d?.lv, w = wxOf(R);
-  return `${m0.q && m0.q !== R.slug ? `<p style="margin-bottom:8px"><b>${h(f(t.refGauge, { n: bySlug[m0.q].name, km: R.refKm }))}.</b></p>` : ''}${legendHtml(m0)}<div class="chart" data-src="${sel.join()}|${days}|${modo()}"></div><p class="src">${x ? `${t.level}: ${flo(x) ? srcF({ ...x, r: bySlug[m0.q] }) : x.src === 'ina' ? A(INA, 'INA') : x.day ? A(DMH, 'DMH Paraguay') : `Prefectura Naval, ${A(bySlug[m0.q].page, 'RíoAlert')}`}, ${at({ ...x, r: bySlug[m0.q] })}. ` : ''}${t.rainW}: ${A(OM, 'Open-Meteo')}${w ? ', ' + dh(w.at) : ''}.${m0.fc?.length ? ` ${fcN(m0) === 'DMH' ? t.dmhL : t.ina}: ${fcA(m0.d.fc)}, ${issued(m0.d.fc).toLowerCase()}.` : ''}</p>${m0.d ? fcHtml(m0, 1) : dmhSolo(R, 1)}`;
+  return `${m0.q && m0.q !== R.slug ? `<p style="margin-bottom:8px"><b>${h(f(t.refGauge, { n: bySlug[m0.q].name, km: R.refKm }))}.</b></p>` : ''}${legendHtml(m0)}<div class="chart" data-src="${sel.join()}|${days}|${modo()}"></div><p class="src">${x ? `${t.level}: ${srcA({ ...x, r: bySlug[m0.q] })}, ${at({ ...x, r: bySlug[m0.q] })}. ` : ''}${t.rainW}: ${A(OM, 'Open-Meteo')}${w ? ', ' + dh(w.at) : ''}.${m0.fc?.length ? ` ${fcN(m0) === 'DMH' ? t.dmhL : t.ina}: ${fcA(m0.d.fc)}, ${issued(m0.d.fc).toLowerCase()}.` : ''}</p>${m0.d ? fcHtml(m0, 1) : dmhSolo(R, 1)}`;
 }
 function graphHtml() {
   if (!D) return `<p>${t.loading}</p>`;
@@ -1019,12 +1030,23 @@ function locate() {
     location.href = url(z.slug, SEC === 'board' ? 'board' : '');
   }, () => setLoc(t.locFail), { timeout: 12000, maximumAge: 6e5 });
 }
+// La fuente de las alturas argentinas se cortó (D.pna, src/collect.js): qué pasó, qué cambió y dónde mirar mientras tanto. Sale y se va sola.
+// z: la zona, si es la página de una; sin z, la portada, con los organismos de todos los países.
+const directo = () => !!D?.pna?.d && Date.now() - T(D.pna.d) < 72e5, corteTx = () => directo() ? f(D.pna.v ? t.avV : t.avN, { d: dh(D.pna.r) }) : f(t.avC, { d: dh(D.pna.d && T(D.pna.d) > T(D.pna.r) ? D.pna.d : D.pna.r) });
+const OFI = () => [['Prefectura Naval (Argentina)', PNA], ['INA (Argentina)', INA], [`DMH (${C.country.PY})`, DMH], [`SGB (${C.country.BR})`, SGBR], ['Salto Grande (Argentina, Uruguay)', SGCT]];
+function corteHtml(z) {
+  if (!D?.pna || z && !lv(z).r?.gauge) return ''; const b = `<p>${corteTx()}</p><p>${t.avL}</p><ul>${OFI().slice(0, z ? 2 : 5).map(o => `<li>${A(o[1], o[0])}</li>`).join('')}</ul>${D.pna.v ? `<p class="sm mut">${t.avA}</p>` : ''}`;
+  return `<div class="wrap">${!directo() ? `<div class="box av">${I.warn}<div>${b}</div></div>` : z ? `<details class="box av"><summary>${t.avT}</summary>${b}</details>` : `<div class="box av"><div><h2>${t.avT}</h2>${b}</div></div>`}</div>`;
+}
+const aviso = z => { const b = corteHtml(z); if (!b) return drop('aviso'); put('aviso', 'band aviso', b); const e = $('#s-aviso'), a = $('#s-hero'); if (a && a.nextElementSibling !== e) a.after(e); }; // los datos pueden llegar cuando el resto ya está armado
 function homeHero() {
   const lvs = C.regions.filter(r => r.hasLevel).map(lv).filter(cur), th = lvs.filter(x => x.e != null && !flo(x)), e = th.filter(x => state(x) === 'E').length, z = fixed(), vj = th.filter(isOld).map(x => h(x.r.name)), some = (l, k = 3) => l.slice(0, k).join(', ') + (l.length > k ? ' ' + f(t.andMore, { n: l.length - k }) : '');
   // Las que no se cuentan: primero las que llevan la etiqueta de evacuación, que son las que no cierran con el número de arriba.
   const sin = C.regions.filter(r => r.hasLevel).map(lv).filter(x => fuera(x) && x.e != null && !flo(x)).sort((a, b) => (b.v - b.e) - (a.v - a.e)).map(x => h(x.r.name));
+  // Un salto puede sacar o agregar un puerto a la cuenta de arriba: se dice cuáles son.
+  const sal = th.filter(saltoDe).map(x => h(x.r.name));
   const top = lvs.filter(x => x.d24 > 0).sort((a, b) => b.d24 - a.d24).slice(0, 4);
-  return `<div class="wrap"><div class="txt">${th.length ? `<h1 class="risk${e ? ' on' : ''}">${f(t.homeCount, { x: `<b>${f(t.homeN, { n: e, t: th.length })}</b>` })}</h1><p class="when">${t.source}: ${PRE()}${lvs.some(x => x.src === 'ina') ? ', ' + A(INA, 'INA') : ''}. ${D.checked.levels ? `${t.checked}: ${dh(D.checked.levels)}. ` : ''}${h(tzl())}. ${t.viaNo}</p>${late('levels') || (vj.length ? lateP(f(t.oldN, { n: some(vj) })) : '')}` : `<h1>${h(C.name)}</h1>`}${sin.length ? `<p class="when">${f(t.outN, { n: some(sin, 6) })}</p>` : ''}<div class="finder">${FIND}<div class="btns" style="margin:0">${z ? `<a class="btn pri" href="${url(z.slug)}">${h(f(t.last, { n: z.name }))}</a>` : ''}<button class="btn${z ? '' : ' pri'}" id="loc">${t.myLoc}</button><button class="btn" data-share="top">${I.share}${t.share}</button></div><p class="when" id="locmsg" role="status">${h(locm || t.geoAsk + ' ' + t.myLocNote)}</p></div></div>${top.length ? `<div class="fast"><h2>${t.fastest}</h2><ul class="rows">${top.map(x => `<li><a class="row" href="${url(x.r.slug)}"><b>${h(x.r.name)}</b><span class="num">${cm(x.d24 * 100)}</span><span class="sm">${f(t.riverIn, { r: h(x.r.river) })}, ${M(x.v)}</span><span class="r">${t.in24}</span><span class="src w">${at(x)}, ${h(srcTx(x))} ${agedB(x)}</span></a></li>`).join('')}</ul></div>` : ''}</div>`;
+  return `<div class="wrap"><div class="txt">${th.length ? `<h1 class="risk${e ? ' on' : ''}">${f(t.homeCount, { x: `<b>${f(t.homeN, { n: e, t: th.length })}</b>` })}</h1><p class="when">${t.source}: ${PRE()}${lvs.some(x => x.src === 'ina') ? ', ' + A(INA, 'INA') : ''}. ${D.checked.levels ? `${t.checked}: ${dh(D.checked.levels)}. ` : ''}${h(tzl())}. ${PRE().includes('rioalert.com.ar') ? t.viaNo : ''}</p>${late('levels') || (vj.length ? lateP(f(t.oldN, { n: some(vj) })) : '')}` : `<h1>${h(C.name)}</h1>`}${sin.length ? `<p class="when">${f(t.outN, { n: some(sin, 6) })}</p>` : ''}${sal.length ? lateP(`${some(sal, 6)}: ${t.salto}`) : ''}<div class="finder">${FIND}<div class="btns" style="margin:0">${z ? `<a class="btn pri" href="${url(z.slug)}">${h(f(t.last, { n: z.name }))}</a>` : ''}<button class="btn${z ? '' : ' pri'}" id="loc">${t.myLoc}</button><button class="btn" data-share="top">${I.share}${t.share}</button></div><p class="when" id="locmsg" role="status">${h(locm || t.geoAsk + ' ' + t.myLocNote)}</p></div></div>${top.length ? `<div class="fast"><h2>${t.fastest}</h2><ul class="rows">${top.map(x => `<li><a class="row" href="${url(x.r.slug)}"><b>${h(x.r.name)}</b><span class="num">${cm(x.d24 * 100)}</span><span class="sm">${f(t.riverIn, { r: h(x.r.river) })}, ${M(x.v)}</span><span class="r">${t.in24}</span><span class="src w">${at(x)}, ${h(srcTx(x))} ${agedB(x)}</span></a></li>`).join('')}</ul></div>` : ''}</div>`;
 }
 // Resumen del continente: cuántas zonas y cuáles
 function panoHtml() {
@@ -1033,9 +1055,10 @@ function panoHtml() {
   // Zonas sin datos: se dicen, porque "ninguna" solo vale para las que se pudieron revisar.
   const n3 = C.regions.map(next3), mL = L0.length - own.filter(x => x.e != null).length, mI = L1.length - own1.filter(x => x.e != null).length, mH = n3.filter(x => x?.feels == null).length, mR = n3.filter(x => x?.rain == null).length, mD = C.regions.filter(r => !Number.isFinite(dryOf(r)?.r90)).length, all0 = C.regions.length;
   const ls = (l, sc) => l.map(o => `<a href="${url(o.r.slug, sc)}">${h(o.r.name)}</a> ${o.s}`).join(', ');
-  const card = (name, l, miss, tot, sc, k0, src, extra = '', mt = t.missN) => { const ok = D && miss < tot, ks = [].concat(k0), k = ks[0], de = q => q === 'inaR' ? INAR?.at : D?.checked[q], ch = ks.every(de) && ks.map(q => new Date(de(q)).toISOString()).sort()[0]; return `<li><h3>${name}</h3><p class="num">${ok ? l.length : '–'}</p>${!ok ? `<p>${D ? t.noInfo : t.loading}</p>` : l.length ? `<p>${ls(l.slice(0, 6), sc)}</p>${l.length > 6 ? `<details data-k="${sc}-${k}"><summary>${f(t.andMore, { n: l.length - 6 })}</summary><p>${ls(l.slice(6), sc)}</p></details>` : ''}` : `<p>${t.pNone}</p>`}${extra}${ok && miss ? `<p class="sm mut">${f(mt, { n: miss })}</p>` : ''}<p class="src">${t.source}: ${src}${ch ? `. ${t.checked}: ${dh(ch)}` : ''}</p>${ks.map(q => q === 'inaR' ? lateL({ src: 'ina' }) : late(q)).filter((x, i, l) => l.indexOf(x) === i).join('')}</li>`; };
+  const card = (name, l, miss, tot, sc, k0, src, extra = '', mt = t.missN) => { const ok = D && miss < tot, ks = [].concat(k0), k = ks[0], de = revisado, ch = ks.every(de) && ks.map(q => new Date(de(q)).toISOString()).sort()[0]; return `<li><h3>${name}</h3><p class="num">${ok ? l.length : '–'}</p>${!ok ? `<p>${D ? t.noInfo : t.loading}</p>` : l.length ? `<p>${ls(l.slice(0, 6), sc)}</p>${l.length > 6 ? `<details data-k="${sc}-${k}"><summary>${f(t.andMore, { n: l.length - 6 })}</summary><p>${ls(l.slice(6), sc)}</p></details>` : ''}` : `<p>${t.pNone}</p>`}${extra}${ok && miss ? `<p class="sm mut">${f(mt, { n: miss })}</p>` : ''}<p class="src">${t.source}: ${src}${ch ? `. ${t.checked}: ${dh(ch)}` : ''}</p>${ks.map(q => late(q)).filter((x, i, l) => l.indexOf(x) === i).join('')}</li>`; };
   const om = A(OM, 'Open-Meteo'), est = t.estim + '. ';
-  return `<p class="mut">${f(t.panoNote, { n: all0 })}</p><ul class="pano">${card(t.pEvac, ev, mL, L0.length, 'level', ['levels', 'dmh', ...(own.some(x => x.src === 'ina') ? ['inaR'] : [])], `${PRE()}; ${A(DMH, 'DMH Paraguay')}${own.some(x => x.src === 'ina') ? '; ' + A(INA, 'INA') : ''}`, rc.length ? `<p><b>${t.stR}</b>: ${ls(rc, 'level')}</p>` : '', t.missE)}${card(t.pFlood, enE(own1), mI, L1.length, 'level', ['sgb', 'sg'], ['sgb', 'sg'].map(q => { const o = FTE(q); return A(o[1], o[0]); }).join('; '), '', t.missF)}${card(t.pHeat, g('heat', -1, x => deg(x.v)), mH, all0, 'heat', 'weather', om, `<p class="sm mut">${t.feels}</p>`)}${card(t.pRain, g('rain', -1, x => n(x.v, 0) + ' mm'), mR, all0, 'rain', 'weather', om)}${card(t.pDry, g('dry', 1, x => n(x.v, 0) + ' %'), mD, all0, 'heat', 'dry', `${om}, ${A(POWER, 'NASA POWER')}`)}</ul><details><summary>${t.howCalc}</summary><p class="sm">${t.rHow} ${t.dryNote}</p></details><p class="src">${est}</p>`;
+  const res = own.filter(x => x.res), fuentes = [...new Set([PRE(), A(DMH, 'DMH Paraguay'), ...res.map(srcG)])];
+  return `<p class="mut">${f(t.panoNote, { n: all0 })}</p><ul class="pano">${card(t.pEvac, ev, mL, L0.length, 'level', ['levels', 'dmh', ...new Set(res.map(kL))], fuentes.join('; '), rc.length ? `<p><b>${t.stR}</b>: ${ls(rc, 'level')}</p>` : '', t.missE)}${card(t.pFlood, enE(own1), mI, L1.length, 'level', ['sgb', 'sg'], ['sgb', 'sg'].map(q => { const o = FTE(q); return A(o[1], o[0]); }).join('; '), '', t.missF)}${card(t.pHeat, g('heat', -1, x => deg(x.v)), mH, all0, 'heat', 'weather', om, `<p class="sm mut">${t.feels}</p>`)}${card(t.pRain, g('rain', -1, x => n(x.v, 0) + ' mm'), mR, all0, 'rain', 'weather', om)}${card(t.pDry, g('dry', 1, x => n(x.v, 0) + ' %'), mD, all0, 'heat', 'dry', `${om}, ${A(POWER, 'NASA POWER')}`)}</ul><details><summary>${t.howCalc}</summary><p class="sm">${t.rHow} ${t.dryNote}</p></details><p class="src">${est}</p>`;
 }
 // El pronóstico de la OMM es de diciembre de 2026: a los 90 días se deja solo el enlace al más nuevo.
 const ninoHtml = () => `<div class="stack" style="max-width:68ch">${old('2026-12-22', 90) ? `<p>${t.ninoOld}</p>` : `<p>${t.ninoSay}</p><p>${t.ninoRain}</p>`}<p class="src">${t.source}: ${A(C.nino, L === 'en' || L === 'ko' ? 'WMO' : 'OMM')}, ${day('2026-12-22')}</p></div>`;
@@ -1088,11 +1111,11 @@ function srcHtml() {
     [`${t.latest}: ${C.country.AR}, ${C.country.PY}`, 'news2', mi(45), [['ADN Digital', 'https://www.adndigital.com.py/'], ['APF Digital', 'https://www.apfdigital.com.ar/'], ['Cba24n', 'https://cba24n.com.ar/'], ['Chaco Día por Día', 'https://www.chacodiapordia.com/'], ['Clarín', 'https://www.clarin.com/'], ['Conclusión', 'https://www.conclusion.com.ar/'], ['Diamante FM', 'https://diamantefm.com.ar/'], ['Diario Panorama', 'https://www.diariopanorama.com/'], ['El Debate (Zárate)', 'https://www.eldebate.com.ar/'], ['El Diario (Paraná)', 'https://www.eldiario.com.ar/'], ['El Libertador', 'https://www.diarioellibertador.com.ar/'], ['El Litoral (Corrientes)', 'https://www.ellitoral.com.ar/'], ['El Territorio', 'https://www.elterritorio.com.ar/'], ['Hoy Día Córdoba', 'https://hoydia.com.ar/'], ['Infobae', 'https://www.infobae.com/'], ['InfoBAN', 'https://www.infoban.com.ar/'], ['Informate Salta', 'https://informatesalta.com.ar/'], ['Itapúa Noticias', 'https://itapuanoticias.tv/'], ['La Calle', 'https://www.lacalle.com.ar/'], ['Primera Edición', 'https://www.primeraedicion.com.ar/'], ['Ramallo Noticias', 'https://www.ramallonoticias.com.ar/'], ['RCC', 'https://rcc.com.py/'], ['Rosario3', 'https://www.rosario3.com/'], ['7Páginas', 'https://7paginas.com.ar/'], ['Sin Mordaza', 'https://www.sinmordaza.com/'], ['Zona Norte Diario', 'https://www.zonanortediario.com.ar/']]],
     [`${t.latest}: ${['BR', 'BO', 'PE', 'EC', 'CL', 'CO', 'VE'].map(k => C.country[k]).join(', ')}`, 'news2', mi(45), [['Agência Brasil', 'https://agenciabrasil.ebc.com.br/'], ['eju.tv', 'https://eju.tv/'], ['Gestión', 'https://gestion.pe/'], ['RPP', 'https://rpp.pe/'], ['El Universo', 'https://www.eluniverso.com/'], ['La Tercera', 'https://www.latercera.com/'], ['El Tiempo', 'https://www.eltiempo.com/'], ['Infobae Colombia', 'https://www.infobae.com/colombia/'], ['Efecto Cocuyo', 'https://efectococuyo.com/'], ['TalCual', 'https://talcualdigital.com/']]],
     [t.social, 'social', mi(10), [['Bluesky', 'https://bsky.app/'], ['Mastodon', 'https://mastodon.social/']]], [t.ninoT, null, f(t.srcTexto, { d: day('2026-12-22') }), [['WMO', C.nino]]], [t.tipsHeat, null, f(t.srcFijo, { d: day('2026-12-28') }), [['WHO / OMS', C.who]]], [t.map, null, t.srcVivo, [['OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['OpenFreeMap', 'https://openfreemap.org/'], ['Waze', 'https://www.waze.com/']]]];
-  return `<div id="acerca" class="box"><h2 class="h2s">${t.abT}</h2>${[[t.abWhyT, t.abWhy], [t.abHasT, t.abHas], [t.abSeeT, `${t.abSee}<br>${[['Prefectura Naval', PNA], RA, ['INA', INA], ['SMN', 'https://www.smn.gob.ar/'], ['DMH Paraguay', DMH]].map(o => A(o[1], o[0])).join('<br>')}`], [t.abEndT, t.abEnd]].map(x => `<h3>${x[0]}</h3><p>${x[1]}</p>`).join('')}${C.repo ? `<p>${A(C.repo, t.repoT)}</p>` : ''}<p><b>${t.abSafe}</b></p></div><p style="max-width:68ch;margin-top:18px">${t.indep}</p><ul class="list" style="margin-top:16px">${r.map(x => `<li><b>${x[0]}</b><p>${x[3].map(o => A(o[1], o[0])).join('<br>')}</p>${x[1] ? `<p class="src">${t.srcEvery} ${x[2]}. ${t.srcLast}: ${c[x[1]] ? dh(c[x[1]]) : '–'}</p>${late(x[1])}` : x[2] ? `<p class="src">${x[2]}</p>` : ''}</li>`).join('')}</ul>${C.mail ? `<div id="contacto" class="box" style="margin-top:22px"><h2 class="h2s">${t.ctT}</h2><p>${f(t.ctSay, { m: `<a href="mailto:${h(C.mail)}">${h(C.mail)}</a>` })}</p></div>` : ''}${dw ? `<p class="src">${f(t.srcDown, { n: dw })}</p>` : ''}${D?.partial || D?.inaPart ? `<p class="src">${t.inaPart}</p>` : ''}<div style="margin-top:22px">${amaruHtml()}</div><p style="margin-top:18px;max-width:68ch">${t.priv}${botReady() ? ' ' + h(t.botPriv) : ''}</p>`;
+  return `<div id="acerca" class="box"><h2 class="h2s">${t.abT}</h2>${[[t.abWhyT, t.abWhy], [t.abHasT, t.abHas], [t.abSeeT, `${t.abSee}<br>${[['Prefectura Naval', PNA], RA, ['INA', INA], ['SMN', 'https://www.smn.gob.ar/'], ['DMH Paraguay', DMH]].map(o => A(o[1], o[0])).join('<br>')}`], [t.abEndT, t.abEnd]].map(x => `<h3>${x[0]}</h3><p>${x[1]}</p>`).join('')}${C.repo ? `<p>${A(C.repo, t.repoT)}</p>` : ''}<p><b>${t.abSafe}</b></p></div><p style="max-width:68ch;margin-top:18px">${t.indep}</p><ul class="list" style="margin-top:16px">${r.map(x => `<li><b>${x[0]}</b><p>${x[3].map(o => A(o[1], o[0])).join('<br>')}</p>${x[1] ? `<p class="src">${t.srcEvery} ${x[2]}. ${t.srcLast}: ${c[x[1]] ? dh(c[x[1]]) : '–'}</p>${late(x[1])}${x[1] === 'levels' && D?.pna ? `<p class="src">${corteTx()}</p>` : ''}` : x[2] ? `<p class="src">${x[2]}</p>` : ''}</li>`).join('')}</ul>${C.mail ? `<div id="contacto" class="box" style="margin-top:22px"><h2 class="h2s">${t.ctT}</h2><p>${f(t.ctSay, { m: `<a href="mailto:${h(C.mail)}">${h(C.mail)}</a>` })}</p></div>` : ''}${dw ? `<p class="src">${f(t.srcDown, { n: dw })}</p>` : ''}${D?.partial || D?.inaPart ? `<p class="src">${t.inaPart}</p>` : ''}<div style="margin-top:22px">${amaruHtml()}</div><p style="margin-top:18px;max-width:68ch">${t.priv}${botReady() ? ' ' + h(t.botPriv) : ''}</p>`;
 }
 
 // --- Compartir
-const chg = x => x.k === 'press' ? ` (${cm(x.delta)} ${t.sinceReport})` : Number.isFinite(x.d24) ? ` (${d24(x)})` : '';
+const chg = x => x.k === 'press' ? ` (${cm(x.delta)} ${t.sinceReport})` : Number.isFinite(x.d24) ? ` (${d24(x)})` : golpe(x);
 function shareData(id) {
   const goes = id === 'top' ? (SEC === 'home' ? '' : SEC) : id === 'near' || (id === 'level' && !R?.hasLevel) ? '' : id, base = location.origin + (R ? url(R.slug, goes) : SEC === 'home' ? url('', '') : location.pathname), l = [];
   if ((id === 'map' || id === 'top') && conAgua && window.EXT) return window.EXT.share();
@@ -1194,11 +1217,11 @@ const title = (name, id) => H1(`${h(R.name)}: ${name.toLowerCase()}`, id, name);
 function render() {
   expire(); if (map) marks();
   if (R && SEC === 'home') {
-    put('hero', 'hero band', hero()); sec('now', nowHtml() + botHtml()); put('mine', 'mine band', `<div class="wrap">${mineHtml()}<button class="btn" data-foldall>${t.fAll}</button></div>`);
+    put('hero', 'hero band', hero()); aviso(R); sec('now', nowHtml() + botHtml()); put('mine', 'mine band', `<div class="wrap">${mineHtml()}<button class="btn" data-foldall>${t.fAll}</button></div>`);
     if (R.hasLevel) { sec('level', head('level', t.lvRain, 1) + graphBrief()); const q = nearHtml(1); q ? sec('near', q) : drop('near'); } else sec('rain', head('rain', t.rain, 1) + rainBrief()); sec('call', head('evac', t.call, 1) + callBrief()); sec('news', head('news', t.news, 1) + newsBrief());
     if (!R.hasLevel) sec('near', nearHtml(1)); sec('more', moreHtml());
   } else if (R) {
-    if (SEC === 'level') { put('hero', 'hero band', hero()); sec('level', head('level', t.lvRain) + graphHtml() + (B.aguaTitle ? `<p class="btns"><a class="btn" href="${url(R.slug, 'map')}#agua">${h(B.aguaTitle)}</a></p>` : '')); const q = nearHtml(); q ? sec('near', q) : drop('near'); sec('more', amaruHtml() + botHtml()); }
+    if (SEC === 'level') { put('hero', 'hero band', hero()); aviso(R); sec('level', head('level', t.lvRain) + graphHtml() + (B.aguaTitle ? `<p class="btns"><a class="btn" href="${url(R.slug, 'map')}#agua">${h(B.aguaTitle)}</a></p>` : '')); const q = nearHtml(); q ? sec('near', q) : drop('near'); sec('more', amaruHtml() + botHtml()); }
     if (SEC === 'rain') { sec('rain', `${title(t.rain, 'rain')}<div><h2 class="h2s">${t.offAlerts}</h2>${alertsHtml()}</div><div style="margin-top:28px">${rainHtml()}</div>`); if (!R.hasLevel) sec('chart', `<h2 class="h2s">${t.rainMm}</h2>${graphHtml()}`); sec('more', amaruHtml()); }
     if (SEC === 'heat') sec('heat', title(t.heat, 'heat') + foldBar() + `<div>${risksHtml()}</div>` + `<div style="margin-top:28px">${feelsHtml()}</div>` + hazards());
     if (SEC === 'map') { if (!mapP && (!conAgua || !$('#agua'))) sec('map', title(t.map, 'map') + mapHtml()); if (conAgua) window.EXT?.render(); sec('roads', roadsHtml()); sec('waze', wazeHtml()); sec('places', `<div class="two"><div>${barrioHtml()}</div><div>${shelterHtml()}</div></div>`); }
@@ -1216,6 +1239,7 @@ function render() {
     const H = homeHero(), box = $('#q')?.value && $('#s-hero .txt'), rest = e => [...e.children].filter(x => !x.matches('.finder'));
     if (!box) put('hero', 'hero homeh band', H);
     else { const d = document.createElement('div'); d.innerHTML = H; rest(box).forEach(x => x.remove()); box.prepend(...rest($('.txt', d))); $('#s-hero .fast')?.remove(); box.after(...$$('.fast', d)); cache.hero = '-'; }
+    aviso();
     const hd = (x, id, z) => `<div class="sh"><h2>${x}</h2>${id ? shr(id, x) : ''}</div>${z ? tzP() : ''}`;
     put('folds', 'band', `<div class="wrap"><div class="btns" style="margin:0 0 6px">${['atlas', 'sit', 'don'].map(k => `<a class="btn" href="${url('', k)}">${t[k === 'sit' ? 'sitAll' : k]}</a>`).join('')}</div>${foldBar()}</div>`); sec('pano', hd(t.pano, 'top') + panoHtml()); sec('zones', zonesSec()); sec('nino', hd(t.ninoT) + ninoHtml()); sec('compare', hd(t.compare, 'compare', 1) + graphHtml()); if (!mapP) sec('map', hd(t.map, '', 1) + mapHtml()); sec('news', hd(t.news, '', 1) + newsHtml());
     sec('board', hd(t.board, 'board') + `<p style="max-width:62ch">${t.bIntro}</p><div class="btns"><a class="btn" href="${url('', 'board')}">${t.bPick}</a></div>`); sec('others', hd(t.others) + othersHtml());
@@ -1239,8 +1263,9 @@ function piePartes(k, c) {
   const c0 = D.checked, peor = (...l) => l.some(q => !c0[q]) ? null : l.map(q => c0[q]).sort()[0], ar = R?.cc === 'AR', py = R?.cc === 'PY';
   // Comparar y la página del nivel muestran varios puertos, a veces de fuentes distintas. La portada junta los de los dos países.
   const varios = l => { const v = l.map(r => { const x = lv(r); return ['own', 'ref'].includes(x?.k) ? chkL(x) : c0[kZ(r)]; }); return v.some(q => !q) ? null : v.map(q => new Date(q).toISOString()).sort()[0]; };
+  const porPais = q => { const l = C.regions.filter(r => r.cc === q && r.hasLevel); return l.length ? varios(l) : c0[{ AR: 'levels', PY: 'dmh', BR: 'sgb', UY: 'sg' }[q]]; };
   const elegidos = [...new Set([R, ...sel.map(s => bySlug[s])])].filter(r => r?.hasLevel);
-  const nivel = k === 'weather' ? [] : R || SEC === 'compare' ? [[t.level, ['level', 'compare'].includes(SEC) && elegidos.length ? varios(elegidos) : c]] : ['AR', 'PY', 'BR', 'UY'].map((q, i) => [`${t.level} (${C.country[q]})`, i < 2 ? c0[['levels', 'dmh'][i]] : varios(C.regions.filter(r => r.cc === q && r.hasLevel))]), lluvia = [[t.rain, c0.weather]], avisos = [[t.offAlerts, R ? c0[ar ? 'alertsSmn' : 'alertsWmo'] : peor('alertsSmn', 'alertsWmo')]];
+  const nivel = k === 'weather' ? [] : R || SEC === 'compare' ? [[t.level, ['level', 'compare'].includes(SEC) && elegidos.length ? varios(elegidos) : c]] : ['AR', 'PY', 'BR', 'UY'].map(q => [`${t.level} (${C.country[q]})`, porPais(q)]), lluvia = [[t.rain, c0.weather]], avisos = [[t.offAlerts, R ? c0[ar ? 'alertsSmn' : 'alertsWmo'] : peor('alertsSmn', 'alertsWmo')]];
   if (SEC === 'sources') return [];
   if (SEC === 'atlas') return avisos; // cada estación dice cuándo se midió y quién la publica
   if (SEC === 'level') return [...nivel, ...lluvia];
@@ -1261,7 +1286,7 @@ function bar() {
   const x = R?.hasLevel && lv(R), seen = ['own', 'ref'].includes(x?.k), k = R && !R.hasLevel ? 'weather' : R ? kZ(R) : 'levels', c = seen ? chkL(x) : D.checked[k], gap = Math.floor((Date.now() - stamp(D)) / 36e5);
   // Cada hora dice de qué es, y en cada página solo va lo que esa página muestra.
   const l = SEC === 'evac' ? [[t[k === 'weather' ? 'rain' : 'level'], c]] : piePartes(k, c);
-  e.textContent = `${stale ? t.offline + ' ' : ''}${gap >= 2 ? f(t.lateAll, { n: gap }) + ' ' : ''}${l.map(([n, a]) => a ? f(SEC === 'evac' ? t.chkEv : t.chkK, { a: ago(a), k: n }) : `${n}: ${t.lateNo}`).join(' · ')}`.trim(); e.classList.toggle('bad', stale || gap >= 2 || l.some(q => !q[1]) || (l.some(q => q[0] === t.level) && x?.src === 'ina' && !inaOk()));
+  e.textContent = `${stale ? t.offline + ' ' : ''}${gap >= 2 ? f(t.lateAll, { n: gap }) + ' ' : ''}${l.map(([n, a]) => a ? f(SEC === 'evac' ? t.chkEv : t.chkK, { a: ago(a), k: n }) : `${n}: ${t.lateNo}`).join(' · ')}`.trim(); e.classList.toggle('bad', stale || gap >= 2 || l.some(q => !q[1]) || (l.some(q => q[0] === t.level) && x?.res && !fresh(x.res)));
   // Lo mismo arriba de todo: que los datos sean viejos importa tanto como los datos.
   const half = Date.now() - stamp(D) > 18e5, m = pre ? half ? f(t.preSaved, { a: ago(stamp(D)) }) : '' : stale && half ? `${t.offline} ${t.checked}: ${ago(stamp(D))}` : gap >= 2 ? f(t.lateAll, { n: gap }) : '';
   let w = $('#net'); if (!w && m) { w = document.createElement('div'); w.id = 'net'; w.className = 'band'; w.setAttribute('role', 'status'); main.before(w); }

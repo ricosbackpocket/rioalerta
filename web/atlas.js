@@ -111,7 +111,7 @@ function card(p) {
   const near = p.r ? null : C.regions.reduce((a, r) => { const d = PURE.km(p, r); return !a || d < a[1] ? [r, d] : a; }, null);
   const lim = [[p.a, p.src === 'sia' ? t.siA : t.stA], [p.e, p.src === 'sia' ? t.siE : stN('E', p.x)], [p.d, t.siD]].filter(x => x[0] != null).map(([v, s]) => `${s}: ${M(v)}`).join(' · ');
   const med = C.med?.find(m => m.id === p.id);
-  const aviso = p.v == null ? '' : avisoSalto(p.d24, med?.limiteSalto ?? p.r?.limiteSalto ?? 6, srcP(p));
+  const aviso = p.v == null ? '' : avisoSalto(p.d24, med?.limiteSalto ?? p.r?.limiteSalto ?? 6, srcP(p), p.x);
   b.innerHTML = `<b>${h(p.name)}</b> · ${tipo(p)}<div class="sm">${h([p.river, C.country[p.cc]].filter(Boolean).join(', '))}</div>${p.zona ? zona(p.r) : `<div class="apv">${p.v == null ? '' : `<span class="num">${M(p.v)}</span>`}${pillOf(p)}</div>${aviso}${p.v == null && p.off == null ? `<div>${t.aNoLv}</div>` : p.v == null ? `<div>${t.aOnlySt}</div>` : ''}${dl(p) ? `<div>${dl(p)}</div>` : ''}${lim ? `<div class="sm">${h(lim)}</div>` : ''}${p.at ? `<div class="sm">${p.day && p.src === 'ideam' ? t.aMean : t.measured}: ${whenP(p)}${p.day ? '' : ` (${ago(p.at)})`}</div>` : ''}${oldV(p) ? `<div class="sm"><b>${p.off ? t.aOldV : t.aOld}</b></div>` : ''}${p.off != null && p.seen ? `<div class="sm">${t.aStAt}: ${dh(p.seen, place(p))}</div>` : ''}<div class="sm">${t.source}: ${srcP(p)}</div>`}${p.r ? `<a class="btn pri" href="${url(p.r.slug)}">${t.tabHome}: ${h(p.name)}</a>` : near && near[1] < 400 ? `<div class="sm">${t.aNear}: <a href="${url(near[0].slug)}">${h(near[0].name)}</a> (${n(near[1], 0)} km)</div>` : ''}`;
   if (med) b.innerHTML += `<a class="btn pri" href="${h(med.href)}">${t.aEst}</a>`;
   return b;

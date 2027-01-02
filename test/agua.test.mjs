@@ -104,7 +104,7 @@ assert(!llega(30, 30) && llega(8, 8) && !llega(8, 7.99));
 
 // Pantalla con reloj, red y mapa controlados.
 const fotos = [ayer + 'T15:00:00Z', hoy + 'T09:20:00Z'];
-async function pantalla({ slug = 'formosa', k = 'own', respuestas = [fotos], enlace = '', puntos = () => 500, marco = .1, datos = latest, reducida = false, at = hoy + 'T10:00:00Z', day = false, historial = { ...hist, slug }, idioma = 0, tiempo = 0 } = {}) {
+async function pantalla({ slug = 'formosa', k = 'own', respuestas = [fotos], enlace = '', puntos = () => 500, marco = .1, datos = latest, reducida = false, at = hoy + 'T10:00:00Z', day = false, respaldo, historial = { ...hist, slug }, idioma = 0, tiempo = 0 } = {}) {
   const { lon, lat } = BY_SLUG[slug], anillo = [[lon - 1, lat - 1], [lon + 1, lat - 1], [lon + 1, lat + 1], [lon - 1, lat + 1], [lon - 1, lat - 1]];
   const t = Object.fromEntries(Object.entries(TA).map(([k, v]) => [k, v[idioma]]));
   t.noInfo = '–';
@@ -134,8 +134,8 @@ async function pantalla({ slug = 'formosa', k = 'own', respuestas = [fotos], enl
   const window = { addEventListener() {}, U: {
     R: { ...BY_SLUG[slug] }, t, $, h: String, f: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]),
     M: v => v + ' m', day: String, at: x => x.at, plus: (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10),
-    A: (_, n) => n, S: () => '', srcA: () => 'DMH Paraguay',
-    D: () => true, dat: () => datos, lv: () => ({ k, v: 7.5, at, day }), cur: x => x.k === 'own' && instante + tiempo - Date.parse(x.at) <= 1.5 * 864e5,
+    A: (_, n) => n, S: () => '', srcA: x => respaldo ? x.src : 'DMH Paraguay',
+    D: () => true, dat: () => datos, lv: () => ({ k, v: 7.5, at, day, ...respaldo }), cur: x => x.k === 'own' && instante + tiempo - Date.parse(x.at) <= 1.5 * 864e5,
     url: z => '/' + z + '/', Q: new URLSearchParams(enlace), view: () => 'city', floodUrl: (d, tipo) => `${tipo}/${d}`, wait() {},
     pases: async () => { pedidos.push('fechas'); const a = respuestas.shift(); if (!a) throw Error(); return a.map(s => [s, anillo]); },
     pintados: async d => puntos(d), passInfo: async () => { pedidos.push('agenda'); return [primera]; }
@@ -192,6 +192,10 @@ const rosa = 'agua-' + hoy, gris = 'mascara-' + hoy, previa = 'agua-' + ayer;
     const { $, t } = await pantalla({ ...opciones, enlace });
     assert($('#aCarta').innerHTML.includes(t.aLvNo));
   }
+}
+{
+  const { $ } = await pantalla({ slug: 'pilar', at: hoy, day: true, respaldo: { src: 'sia', res: 'siaR' }, datos: { ser: { from: ayer, vals: [6] } } });
+  assert.match($('#aFuenteNivel').innerHTML, /dmh; sia/);
 }
 {
   // La toma y «Ahora» comparten paso.

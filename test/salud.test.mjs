@@ -1,6 +1,6 @@
 // Revisión de los datos publicados. node test/salud.test.mjs
 import assert from 'node:assert/strict';
-import { salud } from '../tools/salud.mjs';
+import { salud, certificados } from '../tools/salud.mjs';
 import { REGIONS } from '../config/regions.js';
 
 const NOW = Date.parse('2026-12-30T18:00:00Z'), H = 36e5, iso = h => new Date(NOW - h * H).toISOString(), est = { l: [['ina:19', 0, 0, 0, 0, 0, 0, 0, { z: 'formosa' }]] };
@@ -11,6 +11,20 @@ const sano = () => ({
 });
 const con = f => { const o = sano(); f(o); return salud(o.D, o.V, est, NOW).revisar; };
 assert.deepEqual(con(() => {}), []); assert.match(salud(sano().D, sano().V, est, NOW).bien.join(), /1 puertos comparados/);
+for (const [pna, estado] of [
+  [{ d: iso(1), v: 1 }, 'bien (certificado vencido)'], [{ d: iso(.1) }, 'bien'],
+  [{}, 'sin respuesta'], [{ d: iso(1.01), v: 1 }, 'sin respuesta'],
+]) assert.deepEqual(con(o => { o.D.pna = { r: iso(37), ...pna }; }), ['Prefectura: RíoAlert no recibe datos desde hace 37 h; lectura directa: ' + estado]);
+{
+  const { D, V } = sano();
+  D.regions.formosa.lv.dir = 1; D.regions.corrientes.lv.dir = 2;
+  const { bien, revisar } = salud(D, V, est, NOW);
+  assert.ok(bien.includes('2 mediciones por respaldo directo')); assert.deepEqual(revisar, []);
+}
+assert.deepEqual(certificados([
+  { host: 'uno.test', hasta: iso(-240) }, { host: 'dos.test', hasta: NOW - 48 * H },
+  { host: 'tres.test', hasta: iso(-240.01) }, { host: 'cuatro.test' }, { host: 'cinco.test', hasta: 'x' },
+], NOW), ['certificado de uno.test: vence en 10 días', 'certificado de dos.test: venció hace 2 días']);
 for (const [f, re] of [
   [o => { o.D.checked.levels = iso(1.2); }, /levels: última lectura hace 1\.2 h/], [o => { delete o.D.checked.sg; }, /sg: nunca/], [o => { o.D.errors.dmh = '504'; }, /dmh: error «504»/],
   [o => { o.D.regions.formosa.lv.v = 510; }, /Formosa: medición imposible/], [o => { o.D.regions.formosa.lv.at = iso(31); }, /Formosa: última medición hace 31 h/], [o => { o.D.regions.formosa.lv.d24 = 1.8; }, /cambió 1\.80 m/],

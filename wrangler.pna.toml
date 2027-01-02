@@ -1,0 +1,13 @@
+# Lectura directa de Prefectura, en San Pablo. No tiene dirección pública: la llama el recolector (wrangler.cron.toml, PNA).
+# Publicar antes que el recolector: npx wrangler deploy -c wrangler.pna.toml
+name = "mi-sitio-pna"
+main = "src/pna.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[placement]
+region = "aws:sa-east-1"
+
+[observability]
+enabled = true

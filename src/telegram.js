@@ -18,15 +18,19 @@ export const nameOf = s => BY_SLUG[s]?.name ?? '📏 ' + nombreDe(MED[s]);
 export const names = l => l.map(nameOf).join(', ');
 // Mostramos lo que publica cada fuente; si cambia de golpe, no podemos saber si es un error.
 export const RARO = ' ⚠️ El valor cambió de golpe y no sabemos si es un error: confirmalo en la fuente.';
+// Cuando RíoAlert no recibe los datos de Prefectura, se leen de su página (src/pna.js).
+const DE = { 1: ' (leído directo de su página, con el certificado vencido)', 2: ' (leído directo de su página)' };
 // El dato de la DMH es uno por día y no trae la hora.
-export const levelText = (r, x) => `Río ${r.river} en ${r.gaugeName ? `${r.gaugeName} (${r.name})` : r.name}: ${num(x.v, 2)} m${STATE[x.st] ? ', ' + STATE[x.st] : ''}. ${x.src === 'dmh' ? `Dato del ${when(x.at).slice(0, 5)}, DMH Paraguay` : `Medido ${when(x.at)}, Prefectura Naval vía RíoAlert`}.${Math.abs(x.d24) >= limiteSalto(r) ? RARO : ''}`;
+const raro = (r, x) => Math.abs(x.d24) >= limiteSalto(r) || !!x.g;
+export const levelText = (r, x) => `Río ${r.river} en ${r.gaugeName ? `${r.gaugeName} (${r.name})` : r.name}: ${num(x.v, 2)} m${STATE[x.st] ? ', ' + STATE[x.st] : ''}. ${x.src === 'dmh' ? `Dato del ${when(x.at).slice(0, 5)}, DMH Paraguay` : `Medido ${when(x.at)}, Prefectura Naval${DE[x.dir] || ' vía RíoAlert'}`}.${raro(r, x) ? RARO : ''}`;
 
 export const CORRIGE = ' La fuente corrigió este dato.';
 const record = r => ` Superó el máximo de ${r.y} (${num(r.v, 2)} m).`;
 // Un aviso de una ciudad que esperaba sale con la última altura si el nivel es el mismo; si es de la misma medición, la fuente la corrigió (aunque antes no se supiera el nivel).
 export function corregido(p, x) {
-  const d = Date.parse(x?.at) - Date.parse(p.at); if (p.v === undefined || !Number.isFinite(x?.v) || !(d >= 0) || !d && x.v === p.v || (x.st || '') !== p.n && (d || p.n)) return p;
-  return { ...p, txt: p.txt.slice(0, p.txt.indexOf('Río ')) + levelText(BY_SLUG[p.of], x) + (d ? '' : CORRIGE) + (p.top && x.v > RECORDS[p.of].v ? record(RECORDS[p.of]) : '') };
+  const d = Date.parse(x?.at) - Date.parse(p.at), verde = p.txt.startsWith('🟢'); if (p.v === undefined || !Number.isFinite(x?.v) || !(d >= 0) || !d && x.v === p.v && !(verde && raro(BY_SLUG[p.of], x)) || (x.st || '') !== p.n && (d || p.n)) return p;
+  const ini = p.txt.slice(0, p.txt.indexOf('Río '));
+  return { ...p, txt: (verde && raro(BY_SLUG[p.of], x) ? '⚠️ ' : ini) + levelText(BY_SLUG[p.of], x) + (d || x.v === p.v ? '' : CORRIGE) + (p.top && x.v > RECORDS[p.of].v ? record(RECORDS[p.of]) : '') };
 }
 
 // Las letras del español, el portugués y el guaraní. \p{L} dice lo mismo para estos textos, pero sin distinguir mayúsculas tarda más de 100 ms en compilarse, justo cuando llega una noticia nueva.
@@ -68,10 +72,12 @@ export function changes(before, after, now, mem = {}) {
   for (const r of ZONES) {
     let a = B[r.slug]?.lv; const b = A[r.slug]?.lv; if (!a || !b || !Number.isFinite(b.v) || Date.parse(a.at) > now + 6e5) continue; // con fecha del futuro no sirve para comparar (la misma tolerancia que levels)
     // La misma medición con otra altura u otro nivel: la fuente la corrigió. Se avisa solo si cambia el nivel.
-    const step = ORDER[b.st] - ORDER[a.st] || 0, corr = Date.parse(a.at) === Date.parse(b.at); if (corr && !step) continue;
+    const ord = (x, y) => ORDER[x.st] ?? (y.st === 'evacuacion' && x.e != null && x.v < x.e ? 1 : NaN), step = ord(b, a) - ord(a, b) || 0, // sin nivel de alerta publicado, igual se sabe si pasó el de evacuación
+      corr = Date.parse(a.at) === Date.parse(b.at); if (corr && !step) continue;
     if (!corr) a = { ...a, v: corregida(r.slug, a.at, a.v) }; // si la anterior se guardó antes de saber que estaba mal, no se cuenta una bajante que no hubo
     const rec = RECORDS[r.slug], top = rec && a.v <= rec.v && b.v > rec.v; if (!step && !top && a.v === b.v) continue;
-    const cm = Math.round((b.v - a.v) * 100), head = step > 0 ? (b.st === 'evacuacion' ? '🔴 SUBIÓ DE NIVEL: ' : '🟠 SUBIÓ DE NIVEL: ') : step < 0 ? '🟢 BAJÓ DE NIVEL: ' : '🌊 ';
+    const ant = b.dir && Date.parse(b.prev?.at) < Date.parse(b.at) ? b.prev : a; // la tabla de Prefectura trae la medición anterior, que puede ser más nueva que la última que teníamos
+    const cm = Math.round((b.v - ant.v) * 100), head = step > 0 ? (b.st === 'evacuacion' ? '🔴 SUBIÓ DE NIVEL: ' : '🟠 SUBIÓ DE NIVEL: ') : step < 0 ? raro(r, b) ? '⚠️ ' : '🟢 BAJÓ DE NIVEL: ' : '🌊 ';
     out.push({ regs: ZONES.filter(z => z === r || z.ref === r.slug).map(z => z.slug), pri: step > 0 ? ORDER[b.st] + 1 : top ? 2 : step < 0 ? 1 : 0, path: 'nivel', of: r.slug, at: new Date(b.at).toISOString(), v: b.v, n: b.st || '', st: step || top ? b.st || '' : undefined, ...step && { paso: 1 }, ...top && { top: 1 },
       txt: head + levelText(r, b) + (corr ? CORRIGE : cm ? ` ${cm > 0 ? 'Subió' : 'Bajó'} ${Math.abs(cm)} cm desde la medición anterior.` : '') + (top ? record(rec) : '') });
   }

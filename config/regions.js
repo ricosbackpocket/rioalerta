@@ -1,7 +1,7 @@
 // Regiones cubiertas. `slug` es la parte de la dirección (/es/<slug>/).
 // `gauge`: estación en RíoAlert/Prefectura. `manual`: se carga a mano en config/local.js.
 // `marea`: el nivel lo mueven la marea y el viento del Río de la Plata más que el río: sin estimación propia ni tiempos de llegada.
-// `sgb`: estación del Servicio Geológico del Brasil. `sg`: estación de Salto Grande. `seg`: cota de seguridad de esa ciudad, en metros (SINAE, 14/11/2023).
+// `sgb`: estación del Servicio Geológico del Brasil. `sgbId`: respaldo de la DMH en estaciones.json. `sg`: estación de Salto Grande. `seg`: cota de seguridad de esa ciudad, en metros (SINAE, 14/11/2023).
 // `up`: puertos aguas arriba, del más cercano al más lejano (orden del río).
 export const REGIONS = [
   // Río Paraguay
@@ -56,8 +56,8 @@ export const REGIONS = [
   { slug: 'alegrete', name: 'Alegrete', cc: 'BR', prov: 'Rio Grande do Sul', river: 'Ibirapuitã', lat: -29.783, lon: -55.792, area: 'Sudoeste Rio-grandense', tz: 'America/Sao_Paulo', sgb: 'bacia=uruguai&pm=28&s=321&sr=322', up: [] },
   { slug: 'quarai', name: 'Quaraí', cc: 'BR', prov: 'Rio Grande do Sul', river: 'Quaraí', lat: -30.388, lon: -56.451, area: 'Sudoeste Rio-grandense', tz: 'America/Sao_Paulo', sgb: 'bacia=uruguai&pm=27&s=174&sr=175', up: [] },
   // Brasil: Mato Grosso do Sul. `area`: nombre de la zona en los avisos oficiales (INMET).
-  { slug: 'corumba', name: 'Corumbá', cc: 'BR', prov: 'Mato Grosso do Sul', river: 'Paraguay', lat: -19.009, lon: -57.653, area: 'Pantanais Sul Mato-grossense', dmh: '2000082001', gaugeName: 'Puerto Ladario', up: [] },
-  { slug: 'porto-murtinho', name: 'Porto Murtinho', cc: 'BR', prov: 'Mato Grosso do Sul', river: 'Paraguay', lat: -21.699, lon: -57.883, area: 'Pantanais Sul Mato-grossense', dmh: '2000082002', up: ['corumba'] },
+  { slug: 'corumba', name: 'Corumbá', cc: 'BR', prov: 'Mato Grosso do Sul', river: 'Paraguay', lat: -19.009, lon: -57.653, area: 'Pantanais Sul Mato-grossense', dmh: '2000082001', sgbId: 'sgb:paraguai_pm3_s8_sr', gaugeName: 'Puerto Ladario', up: [] },
+  { slug: 'porto-murtinho', name: 'Porto Murtinho', cc: 'BR', prov: 'Mato Grosso do Sul', river: 'Paraguay', lat: -21.699, lon: -57.883, area: 'Pantanais Sul Mato-grossense', dmh: '2000082002', sgbId: 'sgb:paraguai_pm7_s38_sr', up: ['corumba'] },
   { slug: 'ponta-pora', name: 'Ponta Porã', cc: 'BR', prov: 'Mato Grosso do Sul', lat: -22.536, lon: -55.726, area: 'Sudoeste de Mato Grosso do Sul', up: [] },
   { slug: 'dourados', name: 'Dourados', cc: 'BR', prov: 'Mato Grosso do Sul', lat: -22.221, lon: -54.806, area: 'Sudoeste de Mato Grosso do Sul', up: [] },
   // Otros países con inundaciones registradas por GDACS en diciembre de 2026
