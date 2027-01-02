@@ -61,6 +61,7 @@ export async function warm() {
     io.now = () => d;
     headQuery(db, 'x'); loadQuery(db, 'x', task, historyKey(task)); load(head({ checked: '{}' }), task, { regions: '{}', news: '[]' });
     const before = { ...st, checked: { news: 1, social: 1 }, regions: Object.fromEntries(Object.entries(st.regions).map(([s, r]) => [s, { ...r }])) };
+    if (task === 'levels') await run(task, { ...io, prefectura: undefined }, st, {}); // el respaldo también tiene que estar compilado para el día que haga falta
     // weather y dry ya cargaron wx y rain en todas las zonas para ejercitar la fórmula completa.
     const veces = task === 'calc' ? 4 : 1;
     for (let i = 0; i < veces; i++) await run(task, io, st, task === 'alertsSmn' ? {} : seen);

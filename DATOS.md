@@ -14,13 +14,13 @@ The MIT licence covers the code. Each source sets its own terms for data and ser
 
 ## Fuentes · Sources
 
-Al usar datos de INA, SGB, IDEAM, NASA POWER, IGN, INDEC o Vialidad Nacional, citá cada fuente y consultá sus condiciones de uso. Los niveles en vivo de los puertos argentinos provienen de la Prefectura Naval Argentina a través de [RíoAlert](https://rioalert.com.ar/). Si un puerto lleva 30 horas o más sin medición nueva y el INA publica una más reciente de una estación vinculada a ese puerto, se muestra la del INA. Algunos puertos no tienen estación vinculada. Las páginas de medidores usan INA y SIAGUAPY.
+Al usar datos de INA, SGB, IDEAM, NASA POWER, IGN, INDEC o Vialidad Nacional, citá cada fuente y consultá sus condiciones de uso. Los niveles en vivo de los puertos argentinos se leen cada 10 minutos en la [página de la Prefectura Naval Argentina](https://contenidosweb.prefecturanaval.gob.ar/alturas/). Mientras esa lectura falla, o si falta un puerto, llegan a través de [RíoAlert](https://rioalert.com.ar/), de donde también sale la historia de 45 días. Si un puerto lleva 30 horas o más sin medición nueva y el INA publica una más reciente de una estación vinculada a ese puerto, se muestra la del INA. Algunos puertos no tienen estación vinculada. Las páginas de medidores usan INA y SIAGUAPY.
 
 El IDEAM (Colombia) publica sus datos con licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Citá al IDEAM, indicá qué cambiaste y compartí las adaptaciones de esos datos con la misma licencia. Vale para las mediciones en vivo y para las estaciones de Colombia guardadas en `config/estaciones.json`.
 
 IDEAM (Colombia) publishes its data under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit IDEAM, say what you changed and share adaptations of that data under the same licence. This covers live readings and the Colombian stations saved in `config/estaciones.json`.
 
-When using data from INA, SGB, IDEAM, NASA POWER, IGN, INDEC or Vialidad Nacional, cite each source and check its terms of use. Live levels at Argentine ports come from Prefectura Naval Argentina via [RíoAlert](https://rioalert.com.ar/). If a port has had no new reading for 30 hours or more and INA publishes a more recent one from a station linked to that port, the INA reading is shown. Some ports have no linked station. Gauge pages use INA and SIAGUAPY.
+When using data from INA, SGB, IDEAM, NASA POWER, IGN, INDEC or Vialidad Nacional, cite each source and check its terms of use. Live levels at Argentine ports are read every 10 minutes from the [Prefectura Naval Argentina page](https://contenidosweb.prefecturanaval.gob.ar/alturas/). While that reading fails, or if a port is missing, they come via [RíoAlert](https://rioalert.com.ar/), which also provides the 45-day history. If a port has had no new reading for 30 hours or more and INA publishes a more recent one from a station linked to that port, the INA reading is shown. Some ports have no linked station. Gauge pages use INA and SIAGUAPY.
 
 | Archivo · File | Origen y condiciones · Source and terms |
 |---|---|

@@ -1,4 +1,4 @@
-// Lectura directa de la tabla de alturas de Prefectura, para cuando RíoAlert no la recibe. Es un Worker aparte (wrangler.pna.toml), sin dirección pública ni base de datos:
+// Lectura directa de la tabla de alturas de Prefectura, la fuente de los puertos argentinos. Es un Worker aparte (wrangler.pna.toml), sin dirección pública ni base de datos:
 // lo llama el recolector. Va aparte porque tiene que correr en San Pablo: la página de Prefectura no contesta fuera de Sudamérica.
 // Primero se pide como cualquier página. Solo si el certificado está vencido se lee con src/tls12.js, y solo si es el mismo certificado de siempre.
 import { pedir, sha256 } from './tls12.js';
@@ -38,12 +38,22 @@ export async function vencida(connect) {
 // Como en src/cron.js: se ejercita al cargar, para que la primera lectura no gaste CPU en compilar.
 const ENSAYO = '<table>' + Array.from({ length: 90 }, (_, i) => `<tr class="" >\n<th data-label="Puerto:">P ${i}</th>\n<td data-label="Ultimo Registro:">1.00</td>\n<td data-label="Fecha Hora:"><b>01/JAN/27 - 0900</b></td>\n<td data-label="Registro Anterior:">1.00</td>\n<td data-label="Fecha Anterior:">01/JAN/27 - 0300</td>\n<td data-label="Alerta:">-</td>\n<td data-label="Evacuación:">-</td></tr>`).join('') + '</table>';
 try { for (let i = 0; i < 3; i++) leerTabla(ENSAYO); } catch (e) { console.error('Preparación:', e); }
-// v: 1 si hubo que leerla con el certificado vencido.
-export async function tabla(pedirla = fetch, connect) {
+// t: la página; v: 1 si hubo que leerla con el certificado vencido.
+export async function pagina(pedirla = fetch, connect) {
   // Cloudflare dice que el certificado no vale con un 526 o cortando la conexión. Cualquier otra respuesta es de Prefectura y se respeta.
   const r = await pedirla('https://' + HOST + RUTA, { headers: { 'user-agent': 'crecida-collector/0.1' }, signal: AbortSignal.timeout(12000) }).catch(() => null);
-  if (r?.ok) return { p: leerTabla(await r.text()) };
+  if (r?.ok) return { t: await r.text() };
   await r?.body?.cancel(); if (r && r.status !== 526) throw new Error('Prefectura: HTTP ' + r.status);
-  return { p: leerTabla(await vencida(connect || (await import('cloudflare:sockets')).connect)), v: 1 };
+  return { t: await vencida(connect || (await import('cloudflare:sockets')).connect), v: 1 };
 }
-export default { async fetch() { try { return Response.json(await tabla()); } catch (e) { return new Response(String(e?.message || e).slice(0, 120), { status: 502 }); } } };
+const armar = ({ t, v }) => ({ p: leerTabla(t), ...v && { v: 1 } });
+export const tabla = async (...a) => armar(await pagina(...a));
+// El plan gratuito da 10 ms de CPU por llamada, y bajar la página más leerla queda justo. Por eso este Worker se llama a sí mismo (YO): una llamada la baja y la otra la lee.
+export default { async fetch(req, env) {
+  try {
+    if (new URL(req.url).pathname === '/pagina') { const { t, v } = await pagina(); return new Response(t, { headers: v ? { 'x-vencido': '1' } : {} }); }
+    if (!env?.YO) return Response.json(await tabla());
+    const r = await env.YO.fetch('https://pna/pagina'), t = await r.text(); if (!r.ok) throw new Error(t || 'Prefectura: HTTP ' + r.status);
+    return Response.json(armar({ t, v: r.headers.has('x-vencido') }));
+  } catch (e) { return new Response(String(e?.message || e).slice(0, 120), { status: 502 }); }
+} };

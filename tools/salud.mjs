@@ -27,11 +27,13 @@ export function salud(D, V, est, now) {
     else if (h > max) revisar.push(`${k}: última lectura hace ${h.toFixed(1)} h (límite ${max})`);
   }
   for (const [k, e] of Object.entries(D.errors || {})) revisar.push(`${k}: error «${e}»`);
+  // Las alturas argentinas salen de la página de Prefectura. D.pna está solo si hay algo que mirar; RíoAlert es el respaldo.
+  const porRA = REGIONS.filter(r => { const x = r.gauge && D.regions?.[r.slug]?.lv; return x && !x.src && !x.dir; }).length;
   if (D.pna) {
     const { r, d, v } = D.pna, h = edad(d);
-    const estado = h >= 0 && h <= 1 ? 'bien' + (v ? ' (certificado vencido)' : '') : 'sin respuesta';
-    revisar.push(`Prefectura: RíoAlert no recibe datos desde hace ${Math.round(edad(r))} h; lectura directa: ${estado}`);
+    revisar.push(!D.pna.c && h >= 0 && h < 2 ? 'Prefectura: lectura directa: bien' + (v ? ' (certificado vencido)' : '') : `Prefectura: lectura directa sin respuesta${ok(h) ? ' desde hace ' + Math.round(h) + ' h' : ''}, y RíoAlert no recibe datos desde hace ${ok(edad(r)) ? Math.round(edad(r)) : '?'} h`);
   }
+  if (porRA) revisar.push(`Prefectura: ${porRA} puertos llegan por RíoAlert (respaldo)`);
   // La tarea puede andar bien y el documento estar vencido o sin valores.
   const b = D.dmhfc, dias = p => edad(p.em) / 24;
   if (!(dias(b || {}) < 8)) revisar.push(`pronóstico de la DMH: el último boletín es del ${b?.em || '?'}`);
@@ -83,7 +85,7 @@ export function salud(D, V, est, now) {
   }
   const nueva = Math.max(0, ...(D.news || []).map(x => Date.parse(x.at)));
   if (now - nueva > 6 * HORA) revisar.push('ninguna noticia en 6 horas');
-  bien.push(`${medidas} zonas con medición del río (${viejas} atrasadas)`, `${directas} mediciones por respaldo directo`, `${cuentas} con estimación propia`, `${pares} puertos comparados con otra fuente`, `${D.alerts?.length || 0} avisos oficiales`, `${D.news?.length || 0} noticias`);
+  bien.push(`${medidas} zonas con medición del río (${viejas} atrasadas)`, `${directas} alturas leídas en la página de Prefectura`, `${cuentas} con estimación propia`, `${pares} puertos comparados con otra fuente`, `${D.alerts?.length || 0} avisos oficiales`, `${D.news?.length || 0} noticias`);
   return { bien, revisar };
 }
 

@@ -14,7 +14,7 @@ const pagina = new Function('window', 'document', 'location', 'Date', 'datos', '
   ${app.slice(0, app.indexOf('const shr ='))}
   ${app.match(/const PNA = .*/)[0]}
   D = datos;
-  return { own2, feed, backup, dat, srcTx, srcG, srcA, at, kZ, chkL, lateL, okL, golpe, d24, saltoDe, lv };
+  return { own2, feed, backup, dat, srcTx, srcG, srcA, at, kZ, chkL, lateL, okL, golpe, d24, saltoDe, lv, PRE };
 }`);
 function abrir(z, l = 'es') {
   const pedidos = [], r = zonas[z], d = { tr: [[1]], lv: { at: iso(30), v: 3, mx: 9, mxd: '2001-01-01', ...(r.dmh && { day: 1, src: 'dmh' }) } };
@@ -64,12 +64,16 @@ for (const [z, src, id, nombre, url] of casos) {
   }
   const a = abrir('alegrete'); a.d.lv.src = 'sgb'; assert.equal(a.chkL(a.ver()), iso(.3));
 }
+{ // Los totales nombran de dónde salió lo que se muestra: si el INA reemplaza a una medición vieja, la fuente de esa ya no cuenta.
+  const a = abrir('formosa'); a.d.lv.at = iso(1); assert.match(a.PRE(), /rioalert/); a.d.lv.dir = 1; assert(a.PRE().endsWith(strings('es').dirV)); a.d.lv.dir = 2; assert.doesNotMatch(a.PRE(), /rioalert|certificado/);
+  for (const dir of [undefined, 1]) { const b = abrir('formosa'); b.d.lv.dir = dir; b.feed({ ina: { v: { 57: [4, ms(2)] } } }); assert.equal(b.ver().src, 'ina'); assert.doesNotMatch(b.PRE(), /rioalert|certificado/); }
+}
 for (const l of LANGS) {
   const p = abrir('formosa', l), t = strings(l), x = { r: { page: 'https://puerto.test/' } };
   assert.equal(p.srcTx(x), 'Prefectura Naval, ' + t.via + ' RíoAlert'); assert.match(p.srcA(x), /href="https:\/\/puerto.test\/"/);
-  for (const [dir, texto] of [[1, t.dirV], [2, t.dirN]]) {
+  for (const [dir, texto] of [[1, ', ' + t.dirV], [2, '']]) {
     const y = { ...x, dir };
-    assert.equal(p.srcTx(y), 'Prefectura Naval, ' + texto);
+    assert.equal(p.srcTx(y), 'Prefectura Naval' + texto);
     for (const fn of [p.srcG, p.srcA]) assert.ok(fn(y).includes('href="https://contenidosweb.prefecturanaval.gob.ar/alturas/"') && fn(y).includes(texto));
   }
   const salto = { d24: null, g: 1 };

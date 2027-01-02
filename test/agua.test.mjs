@@ -134,7 +134,7 @@ async function pantalla({ slug = 'formosa', k = 'own', respuestas = [fotos], enl
   const window = { addEventListener() {}, U: {
     R: { ...BY_SLUG[slug] }, t, $, h: String, f: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]),
     M: v => v + ' m', day: String, at: x => x.at, plus: (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10),
-    A: (_, n) => n, S: () => '', srcA: x => respaldo ? x.src : 'DMH Paraguay',
+    A: (_, n) => n, S: () => '', srcA: x => respaldo ? x.src : 'DMH Paraguay', corteBox: z => 'aviso de ' + z.slug,
     D: () => true, dat: () => datos, lv: () => ({ k, v: 7.5, at, day, ...respaldo }), cur: x => x.k === 'own' && instante + tiempo - Date.parse(x.at) <= 1.5 * 864e5,
     url: z => '/' + z + '/', Q: new URLSearchParams(enlace), view: () => 'city', floodUrl: (d, tipo) => `${tipo}/${d}`, wait() {},
     pases: async () => { pedidos.push('fechas'); const a = respuestas.shift(); if (!a) throw Error(); return a.map(s => [s, anillo]); },
@@ -195,7 +195,11 @@ const rosa = 'agua-' + hoy, gris = 'mascara-' + hoy, previa = 'agua-' + ayer;
 }
 {
   const { $ } = await pantalla({ slug: 'pilar', at: hoy, day: true, respaldo: { src: 'sia', res: 'siaR' }, datos: { ser: { from: ayer, vals: [6] } } });
-  assert.match($('#aFuenteNivel').innerHTML, /dmh; sia/);
+  assert.match($('#aFuenteNivel').innerHTML, /dmh; sia/); assert.equal($('#aCorte').innerHTML, 'aviso de pilar');
+}
+{ // Formosa: la fuente de la altura es la del puerto en ese momento, no un nombre fijo.
+  const { $, t } = await pantalla({ slug: 'formosa', respaldo: { src: 'la que toque', res: 'x' } });
+  assert.equal($('#aFuenteNivel').innerHTML, t.aSrcN.replace('{n}', 'la que toque')); assert.equal($('#aCorte').innerHTML, 'aviso de formosa');
 }
 {
   // La toma y «Ahora» comparten paso.

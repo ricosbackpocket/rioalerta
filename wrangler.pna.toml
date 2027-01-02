@@ -6,6 +6,11 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
 
+# Se llama a sí mismo para repartir la CPU entre dos llamadas (ver el final de src/pna.js).
+[[services]]
+binding = "YO"
+service = "mi-sitio-pna"
+
 [placement]
 region = "aws:sa-east-1"
 

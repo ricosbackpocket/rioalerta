@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { archivo } from '../src/archivo.js';
+import { archivo, historial } from '../src/archivo.js';
 import { emptyState } from '../src/collect.js';
 import worker from '../src/worker.js';
 
@@ -80,6 +80,48 @@ for (const src of ['calc', 'ina']) {
   record(); record(); assert.deepEqual(n(), ['asuncion', 'pilar'].map(slug => ({ slug, em: '2026-12-28', pts: JSON.stringify(v) })));
   put('latest', { ...st, dmhfc: { em: '2026-12-28', u: 'x' } }); record(); sql.exec("DELETE FROM pron WHERE src='dmh'"); put('latest', st);
 }
+{ // Comparamos el texto entero para detectar hasta un cambio de formato en los numeros.
+  const serie = src => `(SELECT json_group_array(json_array(em,json(pts),re)) FROM
+    (SELECT em,pts,re FROM pron WHERE slug=?1 AND src='${src}' AND em BETWEEN date(?2,'-99 days') AND ?2 ORDER BY em))`;
+  const consulta = `WITH RECURSIVE
+    limites AS (SELECT min(dia) desde, max(dia) hasta FROM nivel
+      WHERE slug=?1 AND dia BETWEEN date(?2,'-399 days') AND ?2 AND v IS NOT NULL),
+    dias(d) AS (SELECT desde FROM limites WHERE desde IS NOT NULL
+      UNION ALL SELECT date(d,'+1 day') FROM dias, limites WHERE d<hasta)
+    SELECT json_object('t',?3,'slug',?1,'desde',desde,
+      'obs',json((SELECT json_group_array(v) FROM
+        (SELECT v FROM dias LEFT JOIN nivel ON slug=?1 AND dia=d ORDER BY d))),
+      'ina',json(${serie('ina')}),'calc',json(${serie('calc')}),
+      'lec',json((SELECT json_group_array(json_array(at,v)) FROM
+        (SELECT at,v FROM lectura WHERE slug=?1 AND at>=date(?2,'-31 days') ORDER BY unixepoch(at))))) v FROM limites`;
+  const t = Date.parse('2024-03-03T01:00Z'), hoy = '2024-03-02';
+  sql.exec(`SAVEPOINT casos;
+    INSERT INTO nivel VALUES ('huecos','2024-02-26',NULL),('huecos','2024-02-27',-1.25),
+      ('huecos','2024-02-28',NULL),('huecos','2024-03-01',0),('huecos','2024-03-02',NULL),
+      ('una','2024-02-29',1.2345678901234567),('nulos','2024-02-29',NULL),('nulos','2024-03-01',NULL);
+    INSERT INTO lectura VALUES ('huecos','2024-02-29T23:00:00-03:00',2),
+      ('huecos','2024-03-01T01:00:00Z',1.5),('huecos','2024-03-01T02:00:00Z',NULL);
+    INSERT INTO pron VALUES ('huecos','ina','2024-03-02','[[1.00, null]]',2),
+      ('huecos','ina','2024-02-29','[[2]]',0),('huecos','calc','2024-03-01','[[3]]',1),
+      ('huecos','dmh','2024-03-01','[[4]]',0),('nulos','calc','2024-03-02','[[5]]',0)`);
+  for (const slug of ['huecos', 'una', 'nulos', 'vacia'])
+    assert.equal(await historial(DB, slug, t), DB.prepare(consulta).bind(slug, hoy, t).first().v, slug);
+  sql.exec('ROLLBACK TO casos; RELEASE casos');
+}
+{ // Una sola busqueda por tabla, con el rango completo de la clave.
+  const plan = [];
+  await historial({ prepare(q) {
+    plan.push(...sql.prepare('EXPLAIN QUERY PLAN ' + q).all().map(r => r.detail));
+    return DB.prepare(q);
+  } }, 'formosa', now);
+  assert.deepEqual(plan.filter(s => /^(SEARCH|SCAN) (nivel|pron|lectura)\b/.test(s)).sort(), [
+    'SEARCH lectura USING PRIMARY KEY (slug=? AND at>?)',
+    'SEARCH nivel USING PRIMARY KEY (slug=? AND dia>? AND dia<?)',
+    'SEARCH pron USING PRIMARY KEY (slug=? AND src=? AND em>? AND em<?)'
+  ]);
+  assert.doesNotMatch(plan.join('\n'), /RECURSIVE|CORRELATED/);
+}
+
 // La ventana de lectura no borra el archivo.
 const cache = new Map(), ASSETS = { fetch: () => new Response('página', { status: 404 }) };
 globalThis.caches = { default: { match: k => cache.get(k.url)?.clone(), put: (k, r) => cache.set(k.url, r) } };
@@ -97,7 +139,7 @@ try {
   const r = await request('formosa.js?b', 'GET', {});
   assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(r.headers.get('cache-control'), 'public, max-age=0, s-maxage=900, stale-while-revalidate=60, stale-if-error=86400');
+  assert.equal(r.headers.get('cache-control'), 'public, max-age=0, s-maxage=3600, stale-while-revalidate=60, stale-if-error=86400');
   assert.deepEqual(await r.json(), { t: now, slug: 'formosa', desde: day(-4), obs: [7.2, null, 0, -1], ina: [[day(0), next, 0]], calc: [[day(0), next, 0]], lec: [['2026-12-29T18:00:00-03:00', 10.55], ['2026-12-29T21:00:00-03:00', 10.58]] });
   assert.equal((await request('formosa.js', 'HEAD')).body, null);
   assert.deepEqual(await (await request('asuncion.js')).json(), { t: now, slug: 'asuncion', desde: day(-4), obs: [7.1, null, 0, -1], ina: [], calc: [], lec: [] });

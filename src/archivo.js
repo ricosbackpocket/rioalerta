@@ -43,20 +43,26 @@ const pron = `${zonas}, emisiones AS (
 export const archivo = (db, owner, now, l = CORRECCIONES.filter(c => now > Date.parse(c.at) && now - Date.parse(c.at) < 46 * 864e5)) => [db.prepare(niveles).bind(owner), db.prepare(pron).bind(owner, dia(now)), db.prepare(lecturas).bind(owner, new Date(+now).toISOString()), db.prepare(viejas).bind(owner, dia(now)),
   ...l.length ? [db.prepare(corregir).bind(owner, JSON.stringify(l))] : []];
 
-// Solo los huecos entre dos mediciones llevan null.
-const serie = src => `(SELECT json_group_array(json_array(em,json(pts),re)) FROM
-  (SELECT em,pts,re FROM pron WHERE slug=?1 AND src='${src}' AND em BETWEEN date(?2,'-99 days') AND ?2 ORDER BY em))`;
-const consulta = `WITH RECURSIVE
-  limites AS (SELECT min(dia) desde, max(dia) hasta FROM nivel
-    WHERE slug=?1 AND dia BETWEEN date(?2,'-399 days') AND ?2 AND v IS NOT NULL),
-  dias(d) AS (SELECT desde FROM limites WHERE desde IS NOT NULL
-    UNION ALL SELECT date(d,'+1 day') FROM dias, limites WHERE d<hasta)
-  SELECT json_object('t',?3,'slug',?1,'desde',desde,
-    'obs',json((SELECT json_group_array(v) FROM
-      (SELECT v FROM dias LEFT JOIN nivel ON slug=?1 AND dia=d ORDER BY d))),
-    'ina',json(${serie('ina')}),'calc',json(${serie('calc')}),
-    'lec',json((SELECT json_group_array(json_array(at,v)) FROM
-      (SELECT at,v FROM lectura WHERE slug=?1 AND at>=date(?2,'-31 days') ORDER BY unixepoch(at))))) v FROM limites`;
+// Con ||'' el numero viaja como texto para conservar el formato que le dio SQLite.
+const consulta = `SELECT inicio,niveles,ina,calc,
+    (SELECT json_group_array(json_array(at,v)) FROM
+      (SELECT at,v FROM lectura WHERE slug=?1 AND at>=date(?2,'-31 days') ORDER BY unixepoch(at))) lec
+  FROM (SELECT json_object('t',?3,'slug',?1,'desde',min(dia)) inicio,
+      json_group_array(json_array(unixepoch(dia)/86400,json_quote(v)||'')) niveles
+    FROM (SELECT dia,v FROM nivel WHERE slug=?1 AND dia BETWEEN date(?2,'-399 days') AND ?2
+      AND v IS NOT NULL ORDER BY dia))
+  CROSS JOIN (SELECT
+      json_group_array(json_array(em,json(pts),re)) FILTER (WHERE src='ina') ina,
+      json_group_array(json_array(em,json(pts),re)) FILTER (WHERE src='calc') calc
+    FROM (SELECT src,em,pts,re FROM pron WHERE slug=?1 AND src IN ('ina','calc')
+      AND em BETWEEN date(?2,'-99 days') AND ?2 ORDER BY src,em))`;
 export async function historial(db, slug, now) {
-  return (await db.prepare(consulta).bind(slug, dia(now), now).first())?.v;
+  const { inicio, niveles, ina, calc, lec } = await db.prepare(consulta).bind(slug, dia(now), now).first();
+  // Solo los huecos entre dos mediciones llevan null.
+  const filas = JSON.parse(niveles), obs = [];
+  for (const [d, v] of filas) {
+    while (obs.length < d - filas[0][0]) obs.push('null');
+    obs.push(v);
+  }
+  return `${inicio.slice(0, -1)},"obs":[${obs.join(',')}],"ina":${ina},"calc":${calc},"lec":${lec}}`;
 }

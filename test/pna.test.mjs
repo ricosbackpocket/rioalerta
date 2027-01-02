@@ -5,7 +5,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { pedir, sha256 } from '../src/tls12.js';
-import { aceptar, leerTabla, tabla, HOST, HUELLA } from '../src/pna.js';
+import otro, { aceptar, leerTabla, tabla, HOST, HUELLA } from '../src/pna.js';
 import { emptyState, historyKey, puerto, run } from '../src/collect.js';
 import { makeIO } from '../src/worker.js';
 import { changes, corregido, levelText } from '../src/telegram.js';
@@ -97,43 +97,76 @@ test('primero de la manera normal; el certificado vencido solo si Cloudflare lo 
 const Z = s => new Date(s).toISOString(), AR = REGIONS.filter(r => r.gauge), T0 = Date.parse('2027-01-02T04:30:00-03:00'), ISO = h => { const t = new Date(T0 - 108e5 - h * 36e5); t.setUTCMinutes(0); return t.toISOString().slice(0, 19) + '-03:00'; };
 const ra = (h, v, r = h, estado = 'sin_respuesta') => ({ fuentes: [{ id: 'pna', actualizadoEn: ISO(r), estado }], datos: AR.map(z => ({ localidad: { id: z.gauge, niveles: { alerta: 7, evacuacion: 8 } }, estado: { ultima: { valor: v, medidoEn: ISO(h) }, variacionM: { h24: .1, h48: .2, h72: .3 }, estadoNiveles: null } })) });
 const filas = (h, v, otra = {}) => ({ ...Object.fromEntries(AR.map(z => [puerto(z.gauge), [v, ISO(h), v - .01, ISO(h + 3), 1, 2]])), ...otra });
-// Un minuto cualquiera; RíoAlert contesta j (null: no contesta) y Prefectura t.
+// Un minuto cualquiera; Prefectura contesta t y RíoAlert j (null: no contesta). Devuelve cuántas veces se leyó Prefectura; en correr.ra, cuántas se le preguntó a RíoAlert.
 async function correr(st, mem, j, t, min = 0) {
-  let n = 0; const io = { now: () => new Date(T0 + min * 6e4), fetch: async () => ({ ok: j !== null, status: 503, json: async () => j }), prefectura: async () => { n++; if (!t) throw Error('no abre'); return t; } };
+  let n = 0; correr.ra = 0; const io = { now: () => new Date(T0 + min * 6e4), fetch: async () => { correr.ra++; return { ok: j !== null, status: 503, json: async () => j }; }, prefectura: async () => { n++; if (!t) throw Error('no abre'); return t; } };
   assert.equal(await run('levels', io, st, mem), mem); return n;
 }
+test('el Worker se llama a sí mismo: una llamada baja la página y la otra la lee', async () => {
+  const real = globalThis.fetch, pedir1 = (u, env) => otro.fetch(new Request(u), env), llamadas = [], YO = { fetch: async u => { llamadas.push(u); return pedir1(u); } };
+  try {
+    globalThis.fetch = async () => new Response(pagina(relleno)); const r = await (await pedir1('https://pna/', { YO })).json(); assert.equal(Object.keys(r.p).length, 50); assert(!('v' in r)); assert.deepEqual(llamadas, ['https://pna/pagina']);
+    assert.deepEqual(await (await pedir1('https://pna/')).json(), r, 'sin el enlace también anda');
+    const v = await (await pedir1('https://pna/', { YO: { fetch: async () => new Response(pagina(relleno), { headers: { 'x-vencido': '1' } }) } })).json(); assert.equal(v.v, 1);
+    globalThis.fetch = async () => new Response('', { status: 503 }); for (const env of [{ YO }, {}]) { const e = await pedir1('https://pna/', env); assert.equal(e.status, 502); assert.equal(await e.text(), 'Prefectura: HTTP 503'); }
+    globalThis.fetch = async () => new Response('<table></table>'); assert.match(await (await pedir1('https://pna/', { YO })).text(), /formato/);
+  } finally { globalThis.fetch = real; }
+});
 test('los 32 puertos se llaman distinto en la tabla', () => {
   assert.equal(new Set(AR.map(z => puerto(z.gauge))).size, AR.length);
   for (const [g, p] of [['formosa_paraguay', 'FORMOSA'], ['iguazu_iguazu', 'IGUAZU'], ['san_javier', 'SAN JAVIER (SANTA FE)'], ['san_pedro_delta_parana', 'SAN PEDRO'], ['parana_parana', 'PARANA'], ['concepcion_del_uruguay_uruguay', 'CONCEPCION DEL URUGUAY'], ['gualeguaychu_gualeguaychu', 'GUALEGUAYCHU'], ['paso_de_la_patria_parana', 'PASO DE LA PATRIA'], ['la_paz', 'LA PAZ']]) assert.equal(puerto(g), p);
 });
-test('corte: entra la medición más nueva, con su procedencia, y al volver RíoAlert se va sola', async () => {
-  const st = emptyState(), mem = {}, F = () => st.regions.formosa.lv; assert.equal(historyKey('levels'), 'alturas');
-  // Al día: no se lee nada más y no hay aviso.
-  assert.equal(await correr(st, mem, ra(1, 8.5, 0, 'ok'), { p: filas(0, 9) }), 0); assert(!('pna' in st) && !F().dir); assert.equal(F().st, 'evacuacion');
-  // Dos horas sin datos pero RíoAlert dice que está bien: se espera. Tres, ya no.
-  { const s = emptyState(), m = {}; assert.equal(await correr(s, m, ra(1, 8.5, 1, 'ok'), { p: filas(0, 9) }, 60), 0); assert(!('pna' in s)); assert.equal(await correr(s, m, ra(1, 8.5, 1, 'ok'), { p: filas(0, 9) }, 150), 1); assert(s.pna.d); }
-  // Una hora y media sin datos: se lee, una vez cada 10 minutos.
-  const j = ra(1, 8.5); assert.equal(await correr(st, mem, j, { p: filas(-1, 8.6, { FORMOSA: [8.6, ISO(-1), 8.5, ISO(1), 1, 2] }), v: 1 }, 90), 1);
-  assert.deepEqual([F().v, F().at, F().dir, F().prev, F().a, F().e, F().st], [8.6, ISO(-1), 1, { v: 8.5, at: ISO(1) }, 7, 8, 'evacuacion'], 'valen los umbrales que ya usábamos');
-  assert.deepEqual(st.pna, { r: Z(ISO(0)), d: new Date(T0 + 90 * 6e4).toISOString(), v: 1 }); assert.deepEqual(st.errors, {});
-  assert.equal(await correr(st, mem, j, { p: filas(-1, 8.6), v: 1 }, 95), 0); assert.equal(F().v, 8.6, 'RíoAlert, atrasado, no la pisa'); assert.equal(st.pna.v, 1);
+const hora = min => new Date(T0 + min * 6e4).toISOString();
+test('lo normal: se lee Prefectura cada 10 minutos y a RíoAlert no se le pregunta', async () => {
+  const st = emptyState(), mem = {}, F = () => st.regions.formosa.lv, j = ra(0, 1, 0, 'ok'), va = async (min, v = 8.5, h = 0) => [await correr(st, mem, j, { p: filas(h, v) }, min), correr.ra]; assert.equal(historyKey('levels'), 'alturas');
+  assert.deepEqual(await va(0), [1, 0]); assert.deepEqual([F().v, F().at, F().dir, F().a, F().e, F().st, F().prev], [8.5, ISO(0), 2, 1, 2, 'evacuacion', { v: 8.49, at: ISO(3) }]); assert(!('pna' in st), 'nada que explicar'); assert.equal(st.checked.levels, hora(0));
+  // A los 5 minutos no hay nada nuevo que mirar, y la hora de revisión no miente.
+  assert.deepEqual(await va(5, 9), [0, 0]); assert.equal(F().v, 8.5); assert.equal(st.checked.levels, hora(0)); assert.deepEqual(await va(10), [1, 0]); assert.equal(st.checked.levels, hora(10));
+  // Si se perdió la corrida que tocaba, se lee en la siguiente. Unos segundos de menos no la saltean.
+  assert.deepEqual(await va(25), [1, 0]); assert.deepEqual(await va(30), [0, 0]); assert.deepEqual(await va(34.8), [1, 0]);
   // Si Prefectura corrige esa medición, vale lo que dice ahora.
-  await correr(st, mem, j, { p: filas(-1, 8.65), v: 1 }, 100); assert.equal(F().v, 8.65); assert.deepEqual(F().prev, { v: 8.5, at: ISO(1) });
-  await correr(st, mem, ra(-1, 8.6, 1), null, 105); assert.equal(F().v, 8.65);
-  // RíoAlert volvió y trae la misma medición: queda como siempre.
-  await correr(st, mem, ra(-1, 8.65, -2, 'ok'), null, 130); assert.deepEqual([F().v, F().dir, 'pna' in st], [8.65, undefined, false]);
+  await va(50, 8.55); assert.deepEqual([F().v, F().prev.at, +F().prev.v.toFixed(2)], [8.55, ISO(3), 8.54]); assert.deepEqual(st.errors, {});
 });
-test('corte: si tampoco abre Prefectura, queda lo último y se sabe desde cuándo', async () => {
-  const st = emptyState(), mem = {}; await correr(st, mem, ra(1, 8.5), null, 90); assert.deepEqual(st.pna, { r: Z(ISO(1)) }); assert.equal(st.regions.formosa.lv.v, 8.5); assert.deepEqual(st.errors, {});
-  await correr(st, mem, ra(1, 8.5), { p: filas(-1, 9) }, 100); assert.equal(st.regions.formosa.lv.dir, 2, 'abre de la manera normal'); assert.equal(st.pna.v, undefined);
-  const d = st.pna.d; await correr(st, mem, ra(1, 8.5), null, 110); assert.equal(st.pna.d, d);
-  await correr(st, mem, ra(1, 8.5), { p: { OTRA: [1, ISO(0)] } }, 120); assert.equal(st.pna.d, d, 'una tabla con otro formato no cuenta como lectura');
+test('certificado vencido: se explica mientras dure y se va solo', async () => {
+  const st = emptyState(), mem = {}; await correr(st, mem, null, { p: filas(0, 8.5), v: 1 }); assert.equal(st.regions.formosa.lv.dir, 1); assert.deepEqual(st.pna, { d: hora(0), v: 1 });
+  await correr(st, mem, null, null, 5); assert.deepEqual(st.pna, { d: hora(0), v: 1 });
+  await correr(st, mem, null, { p: filas(0, 8.5) }, 10); assert(!('pna' in st)); assert.equal(st.regions.formosa.lv.dir, 2, 'la misma medición, leída ahora con el certificado al día');
 });
-test('RíoAlert caído: a la hora se lee directo y no figura como error', async () => {
-  const st = emptyState(), mem = {}; await correr(st, mem, ra(1, 8.5, 0, 'ok'), null); const visto = st.checked.levels;
-  assert.equal(await correr(st, mem, null, { p: filas(0, 9) }, 20), 0); assert.match(st.errors.levels, /503/); assert.equal(st.checked.levels, visto);
-  assert.equal(await correr(st, mem, null, { p: filas(0, 9) }, 70), 1); assert.deepEqual(st.errors, {}); assert.equal(st.regions.formosa.lv.v, 9);
-  await correr(st, mem, null, null, 75); assert.deepEqual(st.errors, {}); await correr(st, mem, null, null, 140); assert.match(st.errors.levels, /503/);
+test('si Prefectura no contesta, RíoAlert cubre en la misma corrida y hasta que vuelva', async () => {
+  const st = emptyState(), mem = {}, F = () => st.regions.formosa.lv; await correr(st, mem, null, { p: filas(1, 8.5) });
+  assert.equal(await correr(st, mem, ra(0, 8.6, 0, 'ok'), null, 10), 1); assert.equal(correr.ra, 1); assert.deepEqual([F().v, F().dir, F().prev, 'pna' in st], [8.6, undefined, { v: 8.5, at: ISO(1) }, false]); assert.deepEqual(st.errors, {}); assert.equal(st.checked.levels, hora(10));
+  assert.equal(await correr(st, mem, ra(0, 8.6, 0, 'ok'), null, 15), 0); assert.equal(correr.ra, 1); assert.equal(st.checked.levels, hora(15));
+  // Con RíoAlert al día no hay nada que avisar, aunque la lectura directa falte hace horas.
+  await correr(st, mem, ra(-2, 8.7, -2, 'ok'), null, 160); assert.equal(F().v, 8.7); assert(!('pna' in st)); assert.deepEqual(st.errors, {});
+  assert.equal(await correr(st, mem, ra(-2, 8.7, -2, 'ok'), { p: filas(-2, 8.7) }, 170), 1); assert.equal(correr.ra, 0); assert.equal(F().dir, 2, 'volvió: se vio en su página');
+});
+test('RíoAlert no pisa lo que ya se leyó en la página, salvo que sea más nuevo', async () => {
+  const st = emptyState(), mem = {}, F = () => st.regions.formosa.lv; await correr(st, mem, null, { p: filas(0, 8.6) });
+  await correr(st, mem, ra(1, 8.4, 0, 'ok'), null, 10); assert.equal(F().v, 8.6, 'una medición anterior'); await correr(st, mem, ra(0, 8.5, 1), null, 15); assert.deepEqual([F().v, F().dir], [8.6, 2], 'la misma, con datos de antes de nuestra lectura');
+  await correr(st, mem, ra(0, 8.6, -1, 'ok'), null, 40); assert.equal(F().dir, 2, 'la misma y dice lo mismo'); await correr(st, mem, ra(0, 8.5, 1), null, 45); assert.equal(F().v, 8.6, 'una respuesta vieja, aunque antes haya contestado una más nueva');
+  await correr(st, mem, ra(0, 8.55, -1, 'ok'), null, 50); assert.deepEqual([F().v, F().dir], [8.55, undefined], 'la corrigieron después'); await correr(st, mem, ra(0, 8.6, 0), null, 55); assert.equal(F().v, 8.55, 'otra respuesta vieja no deshace la corrección');
+});
+test('si fallan las dos, a la hora es un error y se dice desde cuándo', async () => {
+  const st = emptyState(), mem = {}; await correr(st, mem, null, { p: filas(0, 8.5), v: 1 });
+  for (const m of [10, 15, 55]) { await correr(st, mem, null, null, m); assert.deepEqual(st.errors, {}); assert.equal(st.checked.levels, hora(0)); assert.deepEqual(st.pna.d, hora(0)); }
+  await correr(st, mem, null, null, 60); assert.match(st.errors.levels, /503/); assert.equal(st.checked.levels, hora(0)); assert.deepEqual(st.pna, { r: hora(0), d: hora(0), v: 1, c: 1 }); assert.equal(st.regions.formosa.lv.v, 8.5, 'queda lo último');
+  // RíoAlert vuelve, pero atrasada: no es un error y el aviso sigue. Cuando trae algo nuevo, se va.
+  await correr(st, mem, ra(1, 8.4), null, 90); assert.deepEqual(st.errors, {}); assert(st.pna); await correr(st, mem, ra(-2, 8.6, -2, 'ok'), null, 120); assert(!('pna' in st)); assert.equal(st.regions.formosa.lv.v, 8.6);
+});
+test('la hora de revisión no vuelve atrás cuando fallan las dos', async () => {
+  const st = emptyState(), mem = {}; await correr(st, mem, null, { p: filas(0, 8.5) }); await correr(st, mem, ra(0, 8.5, 0, 'ok'), null, 10); assert.equal(st.checked.levels, hora(10));
+  await correr(st, mem, null, null, 15); assert.equal(st.checked.levels, hora(10)); assert.deepEqual(st.errors, {});
+});
+test('RíoAlert dice que está bien pero no trae nada: se espera tres horas', async () => {
+  const s = emptyState(), m = {}, j = ra(1, 8.5, 1, 'ok'); await correr(s, m, j, null, 60); assert(!('pna' in s)); await correr(s, m, j, null, 150); assert.deepEqual(s.pna, { r: Z(ISO(1)), c: 1 });
+  // Empezado el corte, un «ok» sin nada nuevo no lo termina.
+  await correr(s, m, ra(-1, 8.5, -1, 'ok'), null, 155); assert(s.pna, 'de hace dos horas'); await correr(s, m, ra(-3, 8.5, -3, 'ok'), null, 160); assert(!('pna' in s));
+});
+test('sin lectura directa todavía y con RíoAlert atrasada, queda lo último y se sabe desde cuándo', async () => {
+  const st = emptyState(), mem = {}; await correr(st, mem, ra(1, 8.5), null, 90); assert.deepEqual(st.pna, { r: Z(ISO(1)), c: 1 }); assert.equal(st.regions.formosa.lv.v, 8.5); assert.deepEqual(st.errors, {});
+  await correr(st, mem, ra(1, 8.5), { p: filas(-1, 9) }, 100); assert.equal(st.regions.formosa.lv.dir, 2); assert(!('pna' in st)); const d = mem.d;
+  await correr(st, mem, ra(1, 8.5), { p: { OTRA: [1, ISO(0)] } }, 110); assert.equal(mem.d, d, 'una tabla con otro formato no cuenta como lectura'); assert.equal(correr.ra, 1);
+  await correr(st, mem, ra(1, 8.5), null, 170); assert.deepEqual(st.pna, { r: Z(ISO(1)), d, c: 1 });
 });
 test('cambio en 24 horas solo con una medición de esa hora; un salto se marca igual', async () => {
   const st = emptyState(), mem = {}, lv = z => st.regions[z].lv; await correr(st, mem, ra(1, 8.5, 0, 'ok'), null);
@@ -141,7 +174,7 @@ test('cambio en 24 horas solo con una medición de esa hora; un salto se marca i
   await correr(st, mem, ra(1, 8.5), { p: filas(-1, 8.6, { ITATI: [3.5, ISO(-1), 8.5, ISO(1), 7, 8] }) }, 90); assert.equal(lv('formosa').d24, .2); assert.equal(lv('itati').d24, -4.9); assert(!lv('itati').g, 'ya lo dice d24');
   // A 10 horas no hay ninguna de esa hora: no se inventa el cambio, pero el salto se avisa. Y sigue avisado en la medición siguiente.
   await correr(st, mem, ra(1, 8.5), { p: filas(-9, 8.7, { ITATI: [3.6, ISO(-9), 3.5, ISO(-1), 7, 8] }) }, 600); assert.equal(lv('formosa').d24, null); assert(!lv('formosa').g); assert.equal(lv('itati').d24, null); assert.equal(lv('itati').g, 1);
-  assert(limiteSalto(BY_SLUG.itati) < 4.9); assert.match(levelText(BY_SLUG.itati, lv('itati')), /leído directo de su página\)\. ⚠️ El valor cambió de golpe/);
+  assert(limiteSalto(BY_SLUG.itati) < 4.9); assert.match(levelText(BY_SLUG.itati, lv('itati')), /Prefectura Naval\. ⚠️ El valor cambió de golpe/);
   assert.match(levelText(BY_SLUG.formosa, { ...lv('formosa'), dir: 1 }), /8,70 m, nivel de EVACUACIÓN\. Medido 02\/01 13:00, Prefectura Naval \(leído directo de su página, con el certificado vencido\)\.$/);
   // Al otro día ya hay con qué comparar. No se guardan más de 80 horas.
   await correr(st, mem, ra(1, 8.5), { p: filas(-33, 8.9) }, 2010); assert.equal(lv('formosa').d24, .2); for (let h = -36; h > -140; h -= 3) await correr(st, mem, ra(1, 8.5), { p: filas(h, 9) }, -h * 60 + 30);
@@ -149,55 +182,94 @@ test('cambio en 24 horas solo con una medición de esa hora; un salto se marca i
 });
 const mensajes = (a, b, min) => changes(a, b, T0 + min * 6e4).list.filter(x => x.path === 'nivel' && x.of === 'itati');
 test('un valor suelto que salta y vuelve no da un cambio falso al otro día', async () => {
-  const st = emptyState(), mem = {}, j = ra(3, 8.6, 1); for (const d of j.datos) d.estado.variacionM = { h24: 0, h48: 0, h72: 0 }; for (const [h, v] of [[0, 8.6], [-3, 5.6], [-6, 8.6], [-24, 8.6], [-27, 8.61]]) { await correr(st, mem, j, { p: filas(h, v) }, -h * 60); const x = st.regions.itati.lv; assert.equal(x.v, v, 'se muestra siempre lo publicado'); if (v < 6) assert(x.g || x.d24 === -3); }
+  const st = emptyState(), mem = {}, j = ra(3, 8.6, 1); for (const d of j.datos) d.estado.variacionM = { h24: 0, h48: 0, h72: 0 }; await correr(st, mem, j, null, -10); for (const [h, v] of [[0, 8.6], [-3, 5.6], [-6, 8.6], [-24, 8.6], [-27, 8.61]]) { await correr(st, mem, j, { p: filas(h, v) }, -h * 60); const x = st.regions.itati.lv; assert.equal(x.v, v, 'se muestra siempre lo publicado'); if (v < 6) assert(x.g || x.d24 === -3); }
   const x = st.regions.itati.lv; assert(!x.g); assert(Math.abs(x.d24) < .2, String(x.d24));
 });
-test('recién publicado, sin memoria y con RíoAlert caído: se lee directo y el salto se ve', async () => {
+test('recién publicado y sin memoria: el salto se ve', async () => {
   const st = emptyState(), mem = {}; for (const z of AR) st.regions[z.slug] = { lv: { v: 8, at: ISO(10), a: 7, e: 7.5, st: 'evacuacion' } };
   const antes = structuredClone(st); assert.equal(await correr(st, mem, null, { p: filas(0, 8.01, { ITATI: [4, ISO(0), 3.99, ISO(3), null, null] }) }, 0), 1); assert.deepEqual(st.errors, {});
   const x = st.regions.itati.lv; assert.deepEqual([x.v, x.g, x.d24, x.e, x.pub], [4, 1, null, 7.5, null]); assert(!st.regions.formosa.lv.g);
   // Los centímetros del mensaje son contra la medición anterior de la tabla, y un salto no se anuncia como una bajada común.
   const [m] = mensajes(antes, st, 0); assert.match(m.txt, /^⚠️ Río .* Subió 1 cm desde la medición anterior\.$/); assert.match(m.txt, /cambió de golpe/); assert.doesNotMatch(m.txt, /BAJÓ DE NIVEL/);
-  // La misma medición vuelve por RíoAlert, escrita en otro huso y sin el cambio en 24 horas: sigue marcada y conserva la anterior.
+  // La misma medición llega por RíoAlert, escrita en otro huso y sin el cambio en 24 horas: sigue marcada y conserva la anterior.
   const j = ra(0, 8.01, -1, 'ok'), d = j.datos.find(d => d.localidad.id === BY_SLUG.itati.gauge); d.estado = { ultima: { valor: 4, medidoEn: Z(ISO(0)) } }; await correr(st, mem, j, null, 65);
-  const y = st.regions.itati.lv; assert.deepEqual([y.g, y.dir, y.prev], [1, undefined, { v: 3.99, at: ISO(3) }]); assert(!('pna' in st));
+  const y = st.regions.itati.lv; assert.deepEqual([y.g, y.dir, y.prev], [1, 2, { v: 3.99, at: ISO(3) }]); assert(!('pna' in st));
 });
-test('RíoAlert dice «ok» sin traer nada nuevo: el corte sigue y Telegram no anuncia cambios que no hubo', async () => {
+test('RíoAlert, atrasada, repite una altura vieja: Telegram no anuncia cambios que no hubo', async () => {
   const st = emptyState(), mem = {}, j = e => { const x = ra(2, 7, 2, e); for (const d of x.datos) d.localidad.niveles = { alerta: 6, evacuacion: 7.5 }; return x; };
   await correr(st, mem, j('sin_respuesta'), { p: filas(2, 8) }, 0); assert.equal(st.regions.itati.lv.st, 'evacuacion'); let a = structuredClone(st);
-  for (const [e, min] of [['ok', 5], ['sin_respuesta', 10], ['ok', 15]]) { await correr(st, mem, j(e), { p: filas(2, 8) }, min); assert(st.pna.d); assert.deepEqual(mensajes(a, st, min), []); a = structuredClone(st); }
+  for (const [e, min, t] of [['ok', 10], ['sin_respuesta', 15], ['ok', 20, { p: filas(2, 8) }], ['ok', 30]]) { await correr(st, mem, j(e), t, min); assert.equal(st.regions.itati.lv.v, 8); assert.deepEqual(mensajes(a, st, min), []); a = structuredClone(st); }
 });
 test('una respuesta rechazada no deja nada en la memoria', async () => {
   const st = emptyState(), mem = {}; await correr(st, mem, ra(1, 8.5, 0, 'ok'), null); const h = structuredClone(mem), j = ra(0, 1, -1, 'ok'); j.datos.length = 1;
-  await correr(st, mem, j, null, 60); assert.match(st.errors.levels, /formato/); assert.deepEqual(mem, h);
-  // Y si sigue así, a la hora se lee directo aunque RíoAlert diga que está al día.
+  await correr(st, mem, j, null, 60); assert.match(st.errors.levels, /formato/); assert.deepEqual(mem.h, h.h); assert.equal(mem.r, h.r);
   assert.equal(await correr(st, mem, j, { p: filas(0, 8.6) }, 120), 1); assert.deepEqual(st.errors, {}); assert.equal(st.regions.formosa.lv.v, 8.6);
 });
 test('sin la lista de fuentes se mira la medición más nueva; una hora de publicación del futuro no se guarda', async () => {
   const st = emptyState(), mem = {}, j = ra(1, 8.5); delete j.fuentes; j.origenGeneradoEn = '2027-06-01T00:00:00Z';
-  assert.equal(await correr(st, mem, j, { p: filas(0, 9) }, 60), 0); assert(!('pna' in st)); assert.equal(st.regions.formosa.lv.pub, null);
-  assert.equal(await correr(st, mem, j, { p: filas(0, 9) }, 600), 1); assert.equal(st.regions.formosa.lv.v, 9);
+  await correr(st, mem, j, null, 60); assert(!('pna' in st)); assert.equal(st.regions.formosa.lv.pub, null);
+  await correr(st, mem, j, null, 600); assert(st.pna);
 });
-test('base vacía y RíoAlert caído: a la hora empieza la lectura directa y no se interrumpe', async () => {
-  const st = emptyState(), mem = {}, t = { p: filas(0, 9) }; assert.equal(await correr(st, mem, null, t, 0), 0); assert.match(st.errors.levels, /503/);
-  assert.equal(await correr(st, mem, null, t, 60), 1); assert.deepEqual(st.errors, {}); await correr(st, mem, null, t, 65); assert.deepEqual(st.errors, {}); assert(st.pna.d && st.pna.r); assert.equal(await correr(st, mem, null, t, 70), 1); assert.deepEqual(st.errors, {});
+test('base vacía y sin ninguna de las dos: es un error hasta la primera lectura', async () => {
+  const st = emptyState(), mem = {}, t = { p: filas(0, 9) }; for (const m of [0, 5]) { await correr(st, mem, null, null, m); assert.match(st.errors.levels, /503/); assert(!st.checked.levels); }
+  assert.equal(await correr(st, mem, null, t, 10), 1); assert.deepEqual(st.errors, {}); assert.equal(await correr(st, mem, null, t, 15), 0); assert.deepEqual(st.errors, {}); assert.equal(st.checked.levels, hora(10));
+  // Si al recolector le falta el otro Worker, RíoAlert sigue alcanzando.
+  const s = emptyState(), io = { now: () => new Date(T0), fetch: async () => ({ ok: true, json: async () => ra(0, 8, 0, 'ok') }) }, m = { i: hora(-600), d: hora(-600) }; await run('levels', io, s, m); assert.equal(s.regions.formosa.lv.v, 8); assert(!s.regions.formosa.lv.dir);
 });
 test('un salto sigue marcado mientras no haya con qué comparar', async () => {
-  const st = emptyState(), mem = {}, j = ra(6, 8, 6); for (const d of j.datos) delete d.estado.variacionM; const ve = [];
+  const st = emptyState(), mem = {}, j = ra(6, 8, 6); for (const d of j.datos) delete d.estado.variacionM; const ve = []; await correr(st, mem, j, null, -10);
   for (const [h, v] of [[0, 4], [-3, 4.01], [-6, 4.02], [-9, 8.01], [-12, 8]]) { await correr(st, mem, j, { p: filas(h, v) }, -h * 60); ve.push(st.regions.itati.lv.g ?? 0); } assert.deepEqual(ve, [1, 1, 1, 0, 0]);
   // También si la siguiente llega por RíoAlert sin el cambio en 24 horas.
-  const s = emptyState(), m = {}; await correr(s, m, j, { p: filas(0, 4) }, 0); const k = ra(-3, 4.01, -3, 'ok'); for (const d of k.datos) delete d.estado.variacionM; await correr(s, m, k, null, 185); const x = s.regions.itati.lv; assert.deepEqual([x.v, x.dir, x.d24, x.g], [4.01, undefined, null, 1]);
+  const s = emptyState(), m = {}; await correr(s, m, j, null, -10); await correr(s, m, j, { p: filas(0, 4) }, 0); const k = ra(-3, 4.01, -3, 'ok'); for (const d of k.datos) delete d.estado.variacionM; await correr(s, m, k, null, 185); const x = s.regions.itati.lv; assert.deepEqual([x.v, x.dir, x.d24, x.g], [4.01, undefined, null, 1]);
   // Si la anterior es de hace más de dos días, no es un salto.
   const s2 = emptyState(), lejos = ra(60, 4, 0, 'ok'); for (const d of lejos.datos) delete d.estado.variacionM; await correr(s2, {}, lejos, null); const c = ra(0, 8, 0, 'ok'); for (const d of c.datos) delete d.estado.variacionM; await correr(s2, {}, c, null, 5); assert(!s2.regions.itati.lv.g);
 });
 test('a una medición que llegó sin umbrales se le suman los de la tabla', async () => {
-  const st = emptyState(), j = ra(1, 8.1); for (const d of j.datos) delete d.localidad.niveles; await correr(st, {}, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8.1, ISO(1), 8, ISO(4), 7, 8]])) }, 90);
-  const x = st.regions.formosa.lv; assert.deepEqual([x.a, x.e, x.st, x.dir], [7, 8, 'evacuacion', undefined]);
+  const st = emptyState(), mem = {}, j = ra(1, 8.1); for (const d of j.datos) delete d.localidad.niveles; await correr(st, mem, j, null, 80); await correr(st, mem, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8.1, ISO(1), 8, ISO(4), 7, 8]])) }, 90);
+  const x = st.regions.formosa.lv; assert.deepEqual([x.a, x.e, x.st, x.dir], [7, 8, 'evacuacion', 2]);
   // Y la anterior, si no estaba: así se ve que saltó.
-  { const s = emptyState(), m = {}, k = ra(1, 4); for (const d of k.datos) delete d.estado.variacionM; await correr(s, m, k, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [4, ISO(1), 8, ISO(4), 7, 8]])) }, 90); const y = s.regions.itati.lv; assert.deepEqual([y.v, y.prev, y.g, y.dir, y.st], [4, { v: 8, at: ISO(4) }, 1, undefined, 'bajo_alerta']);
+  { const s = emptyState(), m = {}, k = ra(1, 4); for (const d of k.datos) delete d.estado.variacionM; await correr(s, m, k, null, 80); await correr(s, m, k, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [4, ISO(1), 8, ISO(4), 7, 8]])) }, 90); const y = s.regions.itati.lv; assert.deepEqual([y.v, y.prev, y.g, y.dir, y.st], [4, { v: 8, at: ISO(4) }, 1, 2, 'bajo_alerta']);
     await correr(s, m, k, { p: filas(-2, 4.01) }, 180); const z = s.regions.itati.lv; assert.deepEqual([z.v, z.d24, z.g], [4.01, null, 1], 'y en la siguiente sigue marcado'); }
-  // Uno solo que falte también, sin pisar el otro.
-  const s = emptyState(); for (const d of j.datos) d.localidad.niveles = { alerta: 7.5, evacuacion: null }; await correr(s, {}, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8.1, ISO(1), 8, ISO(4), 7, 8]])) }, 90); const y = s.regions.formosa.lv; assert.deepEqual([y.a, y.e, y.st], [7.5, 8, 'evacuacion']);
+  // Si la tabla muestra otros umbrales que los que teníamos, valen los de la tabla.
+  const s = emptyState(), m = {}; for (const d of j.datos) d.localidad.niveles = { alerta: 7.5, evacuacion: null }; await correr(s, m, j, null, 80); await correr(s, m, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8.1, ISO(1), 8, ISO(4), 7, 8]])) }, 90); const y = s.regions.formosa.lv; assert.deepEqual([y.a, y.e, y.st], [7, 8, 'evacuacion']);
+  await correr(s, m, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8.1, ISO(1), 8, ISO(4), null, 8.2]])) }, 100); const w = s.regions.formosa.lv; assert.deepEqual([w.a, w.e, w.st], [7, 8.2, 'alerta'], 'cambió con la misma medición; el que no trae queda');
+});
+test('la tabla corrige la medición anterior: la memoria también, y al otro día no aparece un salto que no hubo', async () => {
+  const st = emptyState(), mem = {}, t = (v, h, b) => ({ p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [v, ISO(h), b, ISO(h + 3), 1, 2]])) }), j = ra(3, 4); for (const d of j.datos) delete d.estado.variacionM; await correr(st, mem, j, null, -170);
+  await correr(st, mem, null, t(8, 0, 8), 0); let x = st.regions.itati.lv; assert.deepEqual([x.prev, x.g], [{ v: 8, at: ISO(3) }, undefined]);
+  await correr(st, mem, null, t(8.1, -21, 8.1), 21 * 60); x = st.regions.itati.lv; assert.deepEqual([x.d24, x.g], [.1, undefined]);
+  // También si la corrigen mientras la última sigue siendo la misma: deja de estar marcada.
+  const s = emptyState(), m = {}; await correr(s, m, null, t(8, 0, 4), 0); assert.equal(s.regions.itati.lv.g, 1); await correr(s, m, null, t(8, 0, 7.9), 10); assert.deepEqual([s.regions.itati.lv.g, s.regions.itati.lv.prev.v], [undefined, 7.9]);
+  // Donde se mide una vez por día, la anterior es la de 24 horas antes: el cambio se vuelve a contar.
+  const d = (b, v = 8, h = 0) => ({ p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [v, ISO(h), b, ISO(h + 24), 1, 2]])) }), s2 = emptyState(), m2 = {}; await correr(s2, m2, null, d(4), 0); assert.equal(s2.regions.itati.lv.d24, 4); await correr(s2, m2, null, d(7.9), 10); assert.equal(s2.regions.itati.lv.d24, .1);
+  // Y si además le corrigen la hora, la que no fue sale de la memoria.
+  const s3 = emptyState(), m3 = {}; await correr(s3, m3, null, d(4), 0); await correr(s3, m3, null, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [8, ISO(0), 7.9, ISO(24).replace(':00:00', ':30:00'), 1, 2]])) }, 10); const u3 = s3.regions.itati.lv; assert.deepEqual([u3.d24, u3.g, u3.prev.v], [.1, undefined, 7.9]);
+});
+test('un cambio en 24 horas que RíoAlert no trajo se completa con lo guardado', async () => {
+  const st = emptyState(), mem = {}, j = ra(-24, 8.5, -24, 'ok'); for (const d of j.datos) delete d.estado.variacionM; await correr(st, mem, null, { p: filas(0, 8) }); await correr(st, mem, j, null, 1445); assert.deepEqual([st.regions.formosa.lv.d24, st.regions.formosa.lv.dir], [.5, undefined]);
+  await correr(st, mem, null, { p: filas(-24, 8.5) }, 1455); assert.deepEqual([st.regions.formosa.lv.d24, st.regions.formosa.lv.dir], [.5, 2]);
+});
+test('un puerto que falta en la tabla o quedó viejo se busca en RíoAlert una vez por hora, sin tocar lo demás', async () => {
+  const k = puerto(BY_SLUG.formosa.gauge), sin = h => { const p = filas(h, 8.5); delete p[k]; return { p }; }, vieja = h => { const p = filas(h, 8.5); p[k] = [8, ISO(h + 13), 8, ISO(h + 16), 1, 2]; return { p }; };
+  for (const t of [sin, vieja]) {
+    const st = emptyState(), mem = {}, j = ra(0, 9.1, 0, 'sin_respuesta'); await correr(st, mem, j, t(0), 0); assert.equal(correr.ra, 1); assert.deepEqual([st.regions.formosa.lv.v, st.regions.formosa.lv.dir, st.regions.itati.lv.v, st.regions.itati.lv.dir], [9.1, undefined, 8.5, 2]); assert(!('pna' in st)); assert(!mem.c);
+    // RíoAlert corrige después ese mismo dato: también entra. Una respuesta suya más vieja, no.
+    { const s = emptyState(), m = {}, V = () => s.regions.formosa.lv.v; await correr(s, m, ra(1, 7.9, 1), t(0), 0); await correr(s, m, ra(1, 8.1, 0), t(0), 60); assert.equal(V(), 8.1); await correr(s, m, ra(1, 7.9, 1), t(0), 120); assert.equal(V(), 8.1); }
+    // Los puertos que están en la tabla no se tocan, aunque RíoAlert tenga algo más nuevo.
+    { const s = emptyState(), m = {}; await correr(s, m, ra(-1, 9.1, -1, 'ok'), t(0), 60); assert.deepEqual([s.regions.formosa.lv.v, s.regions.itati.lv.v, s.regions.itati.lv.dir], [9.1, 8.5, 2]); }
+    let n = 0; for (let m = 5; m <= 120; m += 5) { await correr(st, mem, j, t(0), m); n += correr.ra; } assert.equal(n, 2); assert.equal(st.regions.formosa.lv.v, 9.1);
+    // Si RíoAlert no contesta, no pasa nada más.
+    await correr(st, mem, null, t(0), 190); assert.equal(correr.ra, 1); assert.deepEqual(st.errors, {}); assert.equal(st.checked.levels, hora(190));
+    // Y cuando el puerto vuelve a la tabla, sale de ahí.
+    await correr(st, mem, j, { p: filas(-3, 9.2) }, 200); assert.equal(correr.ra, 0); assert.deepEqual([st.regions.formosa.lv.v, st.regions.formosa.lv.dir], [9.2, 2]);
+  }
+});
+test('faltan varios puertos y RíoAlert trae uno solo de esos: ese entra', async () => {
+  const st = emptyState(), mem = {}, l = ['formosa', 'itati', 'goya'], j = ra(-3, 9, -3, 'ok'); await correr(st, mem, null, { p: filas(0, 8.5) }); j.datos = j.datos.filter(d => !['itati', 'goya'].some(z => BY_SLUG[z].gauge === d.localidad.id));
+  const p = filas(-3, 8.6); for (const z of l) delete p[puerto(BY_SLUG[z].gauge)]; await correr(st, mem, j, { p }, 190); assert.deepEqual(l.map(z => st.regions[z].lv.v), [9, 8.5, 8.5]); assert.equal(st.regions.corrientes.lv.v, 8.6);
+});
+test('una respuesta rara de RíoAlert no corta la corrida', async () => {
+  const st = emptyState(), mem = {}; await correr(st, mem, null, { p: filas(0, 8.5) }); const j = ra(0, 8.5, 0, 'ok'); j.fuentes = [null]; await correr(st, mem, j, null, 10); assert.deepEqual(st.errors, {}); assert.equal(st.checked.levels, hora(10));
 });
 test('sin fecha de la fuente cuentan solo las mediciones que sirven', async () => {
   const con = async cambia => { const st = emptyState(), j = ra(9, 8.5); cambia(j); await correr(st, {}, j, null, 60); return 'pna' in st; };
@@ -206,7 +278,7 @@ test('sin fecha de la fuente cuentan solo las mediciones que sirven', async () =
   assert.equal(await con(j => { delete j.fuentes[0].actualizadoEn; for (const d of j.datos) d.estado.ultima.medidoEn = ISO(0); }), false, 'si falta la fecha, valen las mediciones');
 });
 test('RíoAlert vuelve y compara con el valor suelto: la cuenta se rehace', async () => {
-  const st = emptyState(), mem = {}, j = ra(3, 8.7, 1); for (const [h, v] of [[0, 8.7], [-3, 5.7], [-6, 8.72]]) await correr(st, mem, j, { p: filas(h, v) }, -h * 60);
+  const st = emptyState(), mem = {}, j = ra(3, 8.7, 1); for (const [h, v, b] of [[0, 8.7, 8.69], [-3, 5.7, 8.7], [-6, 8.72, 5.7]]) await correr(st, mem, j, { p: Object.fromEntries(AR.map(z => [puerto(z.gauge), [v, ISO(h), b, ISO(h + 3), 1, 2]])) }, -h * 60);
   const k = ra(-27, 8.75, -27, 'ok'); for (const d of k.datos) d.estado.variacionM = { h24: 3.05, h48: .1, h72: null }; await correr(st, mem, k, null, 1625); const x = st.regions.itati.lv; assert.equal(x.dir, undefined); assert(Math.abs(x.d24) < .1, String(x.d24)); assert.equal(x.d48, .1);
   for (const d of k.datos) d.estado.variacionM.h24 = .4; await correr(st, mem, k, null, 1630); assert.equal(st.regions.itati.lv.d24, .4, 'si no comparó con ese, queda lo que dice');
 });
@@ -215,6 +287,11 @@ test('Telegram: pasar el nivel de evacuación se avisa aunque no haya nivel de a
   const sube = dice(lv(7.9, 3), lv(8.1, 0)); assert.match(sube.txt, /^🔴 SUBIÓ DE NIVEL/); assert.equal(sube.pri, 3); assert.match(dice(lv(8.1, 3), lv(7.9, 0)).txt, /^🟢 BAJÓ DE NIVEL/); assert.match(dice(lv(7.8, 3), lv(7.9, 0)).txt, /^🌊/);
   // Publicar un nivel de alerta que faltaba no es una bajada.
   assert.equal(dice(lv(6.5, 3), lv(6.5, 3, { a: 7, st: 'bajo_alerta' })), undefined); assert.match(dice(lv(6.5, 3), lv(6.6, 0, { a: 7, st: 'bajo_alerta' })).txt, /^🌊/);
+  // La misma medición con otros umbrales: si ahora pasa el de evacuación se avisa; si no, el río no bajó.
+  assert.equal(dice(lv(8.1, 3, { a: 7 }), lv(8.1, 3, { a: 7, e: 8.2, st: 'alerta' })), undefined); assert.match(dice(lv(8.1, 3, { a: 7, e: 8.2, st: 'alerta' }), lv(8.1, 3, { a: 7 })).txt, /^🔴/); assert.match(dice(lv(8.1, 3, { a: 7 }), lv(7.9, 3, { a: 7, st: 'alerta' })).txt, /^🟢/, 'corrigieron la altura');
+  assert.equal(dice(lv(8.1, 3, { a: 7 }), lv(8.1, 0, { a: 7, e: 8.2, st: 'alerta' })), undefined, 'medición nueva, misma altura'); assert.match(dice(lv(8.1, 3, { a: 7 }), lv(8.15, 0, { a: 7, e: 8.2, st: 'alerta' })).txt, /^🌊/);
+  // La última que teníamos era otra: bajó de verdad desde la anterior de la tabla.
+  assert.match(dice(lv(8.1, 6, { a: 7 }), lv(8.1, 0, { a: 7, e: 8.2, st: 'alerta', dir: 2, prev: { v: 8.4, at: ISO(3) } })).txt, /^🟢 BAJÓ.*Bajó 30 cm/s);
   const u = { a: 6.8, e: 7.5 }, baja = dice({ regions: { itati: { lv: { v: 6.9, at: ISO(6), ...u, st: 'alerta' } } } }, { regions: { itati: { lv: { v: 6.7, at: ISO(3), ...u, st: 'bajo_alerta' } } } }); assert.match(baja.txt, /^🟢/);
   assert.match(corregido(baja, { v: 3.6, at: ISO(0), ...u, st: 'bajo_alerta', g: 1 }).txt, /^⚠️ Río .*cambió de golpe/); assert.match(corregido(baja, { v: 6.6, at: ISO(0), ...u, st: 'bajo_alerta' }).txt, /^🟢/);
   // La misma medición, pero ahora se sabe que saltó.

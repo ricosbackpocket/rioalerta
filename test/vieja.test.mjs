@@ -28,6 +28,7 @@ const caja = `
   ${linea('const old = ')}
   ${linea('const esSalto = ')}
   ${linea('const saltoDe = ')}
+  ${linea('const saltosP = ')}
   ${bloque('function lv(r)')}
   ${linea('const cur = ')}
   ${linea('const fuera = ')}

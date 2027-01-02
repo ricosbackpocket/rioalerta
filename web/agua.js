@@ -150,7 +150,7 @@ function estadoMosaicos(cache) {
 }
 if (typeof window === 'undefined') globalThis.AGUA_TEST = { validar, limites, decodificar, dentro, tomas, cubren, fuera, proxima, cambio, desdeImagen, estadoMosaicos, pronostico, elegir, listas, llega, pintar };
 else if (window.U?.t.aH) {
-const { R, t, $, h, f, M, day, plus, at, lv, cur, dat, srcA, D, A, S, url, Q, wait, openMap, pases, pintados, passInfo, floodUrl, GFM, view } = window.U;
+const { R, t, $, h, f, M, day, plus, at, lv, cur, dat, srcA, corteBox, D, A, S, url, Q, wait, openMap, pases, pintados, passInfo, floodUrl, GFM, view } = window.U;
 const { alturas, futuras, alturaEn, linea, paso, vecina, pasoDe, fechaDe, horaDe, H } = window.LINEA;
 const archivos = JSON.parse(document.body.dataset.agua), soloSat = !archivos.grid, titulo = soloSat ? t.aHS : t.aH;
 const hoyAR = () => fechaDe(Date.now()), utc = ms => new Date(ms).toISOString().slice(0, 10);
@@ -170,7 +170,7 @@ const en = ms => ms === L.ahora && vigente == null ? null : alturaEn(ms > L.ahor
 const gfm = A(GFM, 'Copernicus GFM');
 const fuentes = soloSat ? f(h(t.aSrcS), { s: gfm }) : f(h(t.aSrc), { m: A('https://santidkk-adkx.github.io/rio-formosa/mapa/', 'santidkk-adkx, mapa-rio-formosa'), f: A('https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn', 'FABDEM v1-2'), s: gfm });
 const licencia = soloSat ? '' : h(t.aLic).replace('CC BY-NC-SA 4.0', s => A('https://creativecommons.org/licenses/by-nc-sa/4.0/', s));
-$('#aguaHead').innerHTML = `<h2>${h(titulo)}</h2><p>${h(soloSat ? t.aIntroS : t.aIntro)}</p>`;
+$('#aguaHead').innerHTML = `<h2>${h(titulo)}</h2><p>${h(soloSat ? t.aIntroS : t.aIntro)}</p><div id="aCorte"></div>`;
 const icono = d => `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const boton = (id, nombre, d, rotulo = '') => `<button id="${id}" aria-label="${h(nombre)}" title="${h(nombre)}">${icono(d)}${rotulo}</button>`;
 const play = 'M6 4 19 12 6 20Z', pausa = 'M8 5v14M16 5v14';
@@ -194,7 +194,7 @@ $('#aguaTail').innerHTML = `<p id="aFrase"></p>
   <p class="nota" id="aAviso"></p>
   <div id="aConf"></div>${soloSat ? '' : `<div id="aListas"></div><p class="sm" id="aComo">${h(t.aHow)}</p>`}
   <details id="terreno"><summary>${h(soloSat ? t.aLimST : t.aLimT)}</summary>${(soloSat ? t.aLimS : t.aLim).map(s => `<p>${h(s)}</p>`).join('')}</details>
-  <p class="src">${fuentes}</p>${soloSat ? '<p class="src" id="aFuenteNivel"></p>' : `<p class="src">${licencia}</p>`}`;
+  <p class="src">${fuentes}</p><p class="src" id="aFuenteNivel"></p>${soloSat ? '' : `<p class="src">${licencia}</p>`}`;
 $('#maplg').insertAdjacentHTML('afterend', `<p id="aMarcas" hidden>${h(t.aMarcas)}</p>`);
 const barra = $('#aHora'), reproducir = $('#aPlay'), casilla = k => $(`[data-agua-capa="${k}"]`);
 function toggleSat() {
@@ -592,7 +592,8 @@ function detalles(valor = carta()) {
   if (soloSat) {
     const anterior = actual.res && lecturas.some(p => p.t < Date.parse(actual.at));
     html('#aFuenteNivel', lecturas.length ? `${h(t.aLevel)}: ${[...anterior ? [srcA({ ...actual, src: R.dmh ? 'dmh' : null })] : [], srcA(actual)].join('; ')}` : '');
-  } else texto('#aSinFc', fut.length ? '' : t.aNoFc);
+  } else { texto('#aSinFc', fut.length ? '' : t.aNoFc); html('#aFuenteNivel', actual.v == null ? '' : f(h(t.aSrcN), { n: srcA(actual) })); }
+  html('#aCorte', corteBox(R)); // si las alturas de este puerto tienen algo que explicar, se dice también acá
   const l = pasada && en(toma.t);
   const aprox = l?.k === 'dia' || l?.k === 'entre' && l.q.t - l.p.t <= 1.1 * 864e5;
   const v = aprox || l?.k === 'med' ? l.v : null;

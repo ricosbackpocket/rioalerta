@@ -60,10 +60,10 @@ export function calc(io, st) {
   const result = calcular(st.regions, io.now());
   for (const [slug, { tr, cal }] of Object.entries(result)) Object.assign(reg(st, slug), { tr, cal });
 }
-// --- Niveles: una sola consulta para todos los puertos. Si RíoAlert lleva más de una hora sin poder leer Prefectura, también se lee la tabla de Prefectura (src/pna.js), cada 10 minutos.
+// --- Niveles: cada 10 minutos se lee la tabla de Prefectura (src/pna.js), que trae todos los puertos. RíoAlert es el respaldo: se le pregunta solo mientras esa lectura falla y, una vez por hora, si a la tabla le falta un puerto.
 // Vale la medición más nueva. dir: 1 si se leyó de Prefectura con el certificado vencido, 2 si se leyó de ahí de la manera normal; sin dir, llegó por RíoAlert.
-// g: el valor saltó y todavía no hay con qué decir cuánto cambió en 24 horas. st.pna existe solo mientras dura el corte: r: último dato que recibió RíoAlert; d: última lectura directa; v: certificado vencido.
-// mem, privado: r, y en h las mediciones de las últimas 80 horas de cada zona ([minuto, metros]), porque la tabla solo trae la última y la anterior.
+// g: el valor saltó y todavía no hay con qué decir cuánto cambió en 24 horas. st.pna existe solo si hay algo que explicar, un certificado vencido o ninguna de las dos fuentes al día: d: última lectura directa; r: último dato que se supo que recibió RíoAlert; v: certificado vencido; c: ninguna de las dos está al día.
+// mem, privado: d, r y v, siempre; i: último intento directo; c: RíoAlert tampoco está al día; y en h las mediciones de las últimas 80 horas de cada zona ([minuto, metros]), porque la tabla solo trae la última y la anterior.
 const HORA = 36e5, NOMBRE = { san_javier: 'SAN JAVIER (SANTA FE)' }, esNum = Number.isFinite;
 export const puerto = g => NOMBRE[g] || g.replace(/_(?:delta_)?(?:paraguay|parana|uruguay|iguazu|gualeguaychu)$/, '').replaceAll('_', ' ').toUpperCase();
 const nivelDe = (v, a, e) => e != null && v >= e ? 'evacuacion' : a == null ? null : v >= a ? 'alerta' : 'bajo_alerta';
@@ -76,71 +76,94 @@ function marcarSalto(r, x, l) {
   const b = aHora(l, t - 24 * HORA, 24 * HORA - 6e4) ?? (t - Date.parse(x.prev?.at) < 48 * HORA ? x.prev.v : null); if (b != null && Math.abs(round(x.v - b)) >= limiteSalto(r)) x.g = 1;
 }
 // Una por hora como mucho, para que la memoria no crezca si un puerto empieza a medir seguido.
-function anotarNivel(mem, slug, x, now) {
+// ant: la medición anterior según la tabla de Prefectura. Si es la misma hora y otro valor, la corrigieron: vale la de la tabla.
+function anotarNivel(mem, slug, x, now, ant) {
   const t = Date.parse(x.at), l = mem.h[slug] || [], u = l.at(-1), ya = Math.floor(Date.parse(x.prev?.at) / HORA);
-  if (u && u[0] === Math.round(t / 6e4) && u[1] === x.v && (!x.prev || l.some(q => Math.floor(q[0] / 60) === ya))) return l;
+  if (u && u[0] === Math.round(t / 6e4) && u[1] === x.v && (!x.prev || l.some(q => Math.floor(q[0] / 60) === ya)) && (!ant || l.some(q => q[0] === Math.round(Date.parse(ant.at) / 6e4) && q[1] === ant.v))) return l;
   const o = new Map(l.map(q => [Math.floor(q[0] / 60), q])), pon = (at, v, pisa) => { const m = Math.round(at / 6e4), k = Math.floor(m / 60); if (esNum(m) && esNum(v) && (pisa || !o.has(k))) o.set(k, [m, v]); };
-  if (x.prev) pon(Date.parse(x.prev.at), x.prev.v); if (!l.length) for (const h of [24, 48, 72]) if (esNum(x['d' + h])) pon(t - h * HORA, round(x.v - x['d' + h]));
+  if (ant) pon(Date.parse(ant.at), ant.v, true); if (x.prev) pon(Date.parse(x.prev.at), x.prev.v); if (!l.length) for (const h of [24, 48, 72]) if (esNum(x['d' + h])) pon(t - h * HORA, round(x.v - x['d' + h]));
   pon(t, x.v, true); return mem.h[slug] = [...o.values()].filter(([m]) => m * 6e4 > now - 80 * HORA).sort((a, b) => a[0] - b[0]);
 }
+// Lo que falte de los cambios en 24, 48 y 72 horas sale de las mediciones guardadas.
+const cambios = (x, l) => { const t = Date.parse(x.at); for (const h of [24, 48, 72]) if (x['d' + h] == null) { const b = aHora(l, t - h * HORA, 3 * HORA); x['d' + h] = b == null ? null : round(x.v - b); } };
+// Devuelve los puertos que la tabla no trae o de los que solo tiene una medición de hace más de 12 horas.
 function directa(st, mem, list, { p, v: vencido }, now) {
-  const hay = list.flatMap(r => { const f = p[puerto(r.gauge)], t = Date.parse(f?.[1]); return esNum(f?.[0]) && t <= now + 6e5 ? [[r, f, t]] : []; });
+  const dir = vencido ? 1 : 2, hay = list.flatMap(r => { const f = p[puerto(r.gauge)], t = Date.parse(f?.[1]); return esNum(f?.[0]) && t <= now + 6e5 ? [[r, f, t]] : []; });
   if (hay.length * 2 < list.length) throw new Error('Prefectura: formato distinto');
   for (const [r, f, t] of hay) {
     const R = { ...st.regions[r.slug] }, old = R.lv, v = corregida(r.slug, f[1], f[0]), antes = Date.parse(old?.at);
+    const a = f[4] > 0 ? f[4] : old?.a ?? null, e = f[5] > 0 ? f[5] : old?.e ?? null; // los umbrales que la tabla muestra hoy; si no trae, los últimos
     const ant = Date.parse(f[3]) < t && esNum(f[2]) ? { v: corregida(r.slug, f[3], f[2]), at: f[3] } : null;
+    const suya = ant && !(Date.parse(old?.prev?.at) > Date.parse(ant.at)) ? ant : old?.prev ?? null; // la anterior, cuando la última es la misma
     if (antes <= now + 6e5 && (antes > t || antes === t && old.v === v)) { // ya la tenemos, o hay una más nueva
       if (antes > t) continue;
-      // La misma: se completa lo que falte, los umbrales o la medición anterior, sin pisar nada.
-      const a = old.a ?? f[4], e = old.e ?? f[5], x = { ...old, a, e, st: a === old.a && e === old.e ? old.st : nivelDe(v, a, e), prev: old.prev ?? ant };
-      marcarSalto(r, x, sinSaltos(anotarNivel(mem, r.slug, x, now), limiteSalto(r))); R.lv = x; st.regions[r.slug] = R; continue;
+      // La misma: se ponen al día los umbrales y la medición anterior, y se completan los cambios que falten. Si había llegado por RíoAlert, ahora se vio en la página de Prefectura.
+      const era = Date.parse(old.prev?.at), hora = old.dir && ant && era !== Date.parse(ant.at) && Math.abs(era - Date.parse(ant.at)) < HORA; // a la anterior le corrigieron la hora: la otra no existió
+      const { g, ...x } = { ...old, dir, a, e, st: a === old.a && e === old.e ? old.st : nivelDe(v, a, e), prev: hora ? ant : suya };
+      if (hora) mem.h[r.slug] = (mem.h[r.slug] || []).filter(q => q[0] !== Math.round(era / 6e4));
+      if (hora || ant && mem.h[r.slug]?.some(q => q[0] === Math.round(Date.parse(ant.at) / 6e4) && q[1] !== ant.v)) x.d24 = x.d48 = x.d72 = null; // corrigieron la anterior: lo que salió de ella se vuelve a contar
+      const l = sinSaltos(anotarNivel(mem, r.slug, x, now, ant), limiteSalto(r)); cambios(x, l); marcarSalto(r, x, l); R.lv = x; st.regions[r.slug] = R; continue;
     }
     if (antes < t) anotarNivel(mem, r.slug, old, now);
-    const prev = antes === t ? old.prev ?? ant : ant ?? (antes < t ? { v: old.v, at: old.at } : null);
+    const prev = antes === t ? suya : ant ?? (antes < t ? { v: old.v, at: old.at } : null);
     // La tabla no dice cuándo se publicó cada medición: pub queda vacío.
-    const x = { v, at: f[1], pub: antes === t ? old.pub ?? null : null, prev, a: old?.a ?? f[4], e: old?.e ?? f[5], dir: vencido ? 1 : 2 }, l = sinSaltos(anotarNivel(mem, r.slug, x, now), limiteSalto(r));
-    for (const h of [24, 48, 72]) { const b = aHora(l, t - h * HORA, 3 * HORA); x['d' + h] = b == null ? null : round(v - b); }
-    marcarSalto(r, x, l); x.st = nivelDe(v, x.a, x.e); R.lv = x; st.regions[r.slug] = R;
+    const x = { v, at: f[1], pub: antes === t ? old.pub ?? null : null, prev, a, e, dir }, l = sinSaltos(anotarNivel(mem, r.slug, x, now, ant), limiteSalto(r));
+    cambios(x, l); marcarSalto(r, x, l); x.st = nivelDe(v, a, e); R.lv = x; st.regions[r.slug] = R;
   }
+  return list.filter(r => !hay.some(o => o[0] === r && now - o[2] <= 12 * HORA));
 }
 // Hasta cuándo tiene datos de Prefectura: lo dice la propia RíoAlert; si deja de decirlo, la medición más nueva que trae.
 const ultimoDato = (j, f, list, tope) => {
   const dice = Date.parse(f?.actualizadoEn); if (dice <= tope) return dice; const ids = new Set(list.map(r => r.gauge));
   return Math.max(0, ...j.datos.filter(d => ids.has(d?.localidad?.id) && esNum(d.estado?.ultima?.valor)).map(d => Date.parse(d.estado.ultima.medidoEn)).filter(t => t <= tope));
 };
+const pedirRA = async io => { const j = await get(io, 'https://rioalert.com.ar/api/v1/localidades', 'json'); if (!Array.isArray(j?.datos)) throw new Error('Niveles: formato distinto'); return j; };
 export async function levels(io, st, mem = {}) {
   const now = +io.now(), tope = now + 6e5, list = REGIONS.filter(r => r.gauge), viejo = (t, h = 1) => !(now - t < h * HORA); mem.h ??= {};
-  let j, falla = null; try { j = await get(io, 'https://rioalert.com.ar/api/v1/localidades', 'json'); if (!Array.isArray(j?.datos)) throw new Error('Niveles: formato distinto'); } catch (e) { falla = e; }
-  // Sin memoria todavía: lo último que se supo es la medición más nueva guardada que no se leyó directo. Con la base vacía y sin respuesta, se empieza a contar ahora.
-  let r = Date.parse(mem.r ?? st.pna?.r) || Math.max(0, ...list.map(z => st.regions[z.slug]?.lv).filter(x => x && !x.dir).map(x => Date.parse(x.at)).filter(t => t <= tope));
-  // Empezado un corte, sigue hasta que RíoAlert traiga algo más nuevo. Si dice «ok» se le da más tiempo, porque no avisa cada cuánto pregunta; y más si ya no dice nada, porque se mide cada 3 o 6 horas.
-  const f = j?.fuentes?.find?.(f => f.id === 'pna'), cortado = t => viejo(t, falla || st.pna ? 1 : Date.parse(f?.actualizadoEn) <= tope ? f.estado === 'ok' ? 3 : 1 : 8);
-  let bien = false, corte = true;
-  if (!falla) try { const q = Math.max(r, ultimoDato(j, f, list, tope)); corte = cortado(q); rioalert(io, st, mem, j, list, corte); r = q; bien = true; } catch (e) { falla = e; }
-  corte = cortado(r ||= now); mem.r = new Date(r).toISOString(); let pna = corte && st.pna?.d ? { d: st.pna.d, ...st.pna.v && { v: 1 } } : {};
-  if (corte && io.prefectura && io.now().getUTCMinutes() % 10 < 5) try {
-    const t = await io.prefectura(); directa(st, mem, list, t, now); pna = { d: io.now().toISOString(), ...t.v && { v: 1 } }; bien = true;
-  } catch (e) { console.error('Prefectura, lectura directa:', e?.message); }
-  if (corte) st.pna = { r: mem.r, ...pna }; else delete st.pna;
-  // Con la lectura directa al día, que RíoAlert no conteste no es un error de las alturas.
-  if (!bien && viejo(Date.parse(pna.d))) throw falla;
+  let bien = false, falla = null, j; const hace = Math.abs(now - Date.parse(mem.i));
+  // Un intento cada 10 minutos: se mira el reloj y no el minuto, para que una corrida perdida no deje a Prefectura sin leer.
+  if (io.prefectura && !(hace < 54e4)) {
+    mem.i = io.now().toISOString();
+    try { const t = await io.prefectura(), faltan = directa(st, mem, list, t, now); mem.d = mem.i; if (t.v) mem.v = 1; else delete mem.v; delete mem.c; bien = true;
+      // Por un puerto que no está o quedó viejo no se deja de leer la tabla: una vez por hora, como mucho, se mira si RíoAlert tiene algo más nuevo de ese, sin tocar los demás.
+      if (faltan.length && viejo(Date.parse(mem.x))) { mem.x = mem.i; try { entraRA(io, st, mem, await pedirRA(io), list, tope, faltan); } catch (e) { console.error('RíoAlert, puertos que faltan:', e?.message); } } } catch (e) { console.error('Prefectura, lectura directa:', e?.message); }
+  } else if (hace < 54e4 && mem.d === mem.i) return mem.d; // la última salió bien: no hay nada nuevo que mirar hasta la próxima
+  if (!bien) {
+    try { j = await pedirRA(io); } catch (e) { falla = e; }
+    // Sin memoria todavía: lo último que se supo es la medición más nueva guardada que no se leyó directo. Sin nada de eso y sin respuesta, se empieza a contar desde nuestra última lectura o desde ahora.
+    let r = Date.parse(mem.r) || Math.max(0, ...list.map(z => st.regions[z.slug]?.lv).filter(x => x && !x.dir).map(x => Date.parse(x.at)).filter(t => t <= tope));
+    // Atrasada, sigue así hasta que traiga algo más nuevo. Si dice «ok» se le da más tiempo, porque no avisa cada cuánto pregunta; y más si ya no dice nada, porque se mide cada 3 o 6 horas.
+    const f = j?.fuentes?.find?.(f => f?.id === 'pna'), cortado = t => viejo(t, falla || mem.c ? 1 : Date.parse(f?.actualizadoEn) <= tope ? f.estado === 'ok' ? 3 : 1 : 8);
+    if (!falla) try { if (r) mem.r = new Date(r).toISOString(); entraRA(io, st, mem, j, list, tope); r = Date.parse(mem.r); bien = true; } catch (e) { falla = e; }
+    const corte = cortado(r ||= Date.parse(mem.d) || now); mem.r = new Date(r).toISOString(); if (corte) mem.c = 1; else delete mem.c;
+  }
+  const directo = !viejo(Date.parse(mem.d));
+  if (directo ? mem.v : mem.c) st.pna = { ...mem.r && { r: mem.r }, ...mem.d && { d: mem.d }, ...mem.v && { v: 1 }, ...!directo && { c: 1 } }; else delete st.pna;
+  // Que fallen las dos no es un error hasta que la última lectura directa tenga una hora. Mientras tanto, la hora de revisión es la de la última que salió bien, de cualquiera de las dos.
+  if (!bien) { if (!directo) throw falla; const c = st.checked.levels; return Date.parse(c) > Date.parse(mem.d) && Date.parse(c) <= now ? c : mem.d; }
 }
-function rioalert(io, st, mem, j, list, corte) {
+// Una medición que ya está cambia solo si esta respuesta no es más vieja que otra de RíoAlert y, si se leyó en la página de Prefectura, si RíoAlert recibió datos después de esa lectura. Las más nuevas entran siempre.
+function entraRA(io, st, mem, j, list, tope, solo = list) {
+  const q = ultimoDato(j, j.fuentes?.find?.(f => f?.id === 'pna'), list, tope), r = Date.parse(mem.r) || 0, d = Date.parse(mem.d);
+  rioalert(io, st, mem, j, list, solo, old => q >= r && !(old.dir && q <= d)); mem.r = new Date(Math.max(r, q)).toISOString();
+}
+function rioalert(io, st, mem, j, list, solo, pisa) {
   const by = Object.fromEntries(j.datos.map(d => [d.localidad.id, d]));
   const updates = {}, tope = +io.now() + 6e5; let n = 0;
   // Hora en que la fuente actualizó sus datos: se guarda la primera vez que aparece cada medición.
-  const pub = [j.fuentes?.find?.(f => f.id === 'pna')?.actualizadoEn, j.origenGeneradoEn].find(s => Date.parse(s) <= tope) || null;
+  const pub = [j.fuentes?.find?.(f => f?.id === 'pna')?.actualizadoEn, j.origenGeneradoEn].find(s => Date.parse(s) <= tope) || null;
   for (const r of list) {
     const d = by[r.gauge], u = d?.estado?.ultima;
     // Una fecha del futuro taparía todas las mediciones siguientes.
-    const cuando = typeof u?.medidoEn === 'string' ? Date.parse(u.medidoEn) : NaN; if (!esNum(u?.valor) || !(cuando <= tope)) continue; n++;
+    const cuando = typeof u?.medidoEn === 'string' ? Date.parse(u.medidoEn) : NaN; if (!esNum(u?.valor) || !(cuando <= tope)) continue; n++; if (!solo.includes(r)) continue;
     const R = { ...st.regions[r.slug] }, old = R.lv, v = d.estado.variacionM || {};
-    const antes = old && Date.parse(old.at), misma = antes === cuando; if (antes > cuando && antes <= tope || corte && old?.dir && misma) continue; // durante el corte, para la misma medición vale lo que dice hoy Prefectura
+    const antes = old && Date.parse(old.at), misma = antes === cuando; if (antes > cuando && antes <= tope) continue;
+    // Lo que el organismo corrigió entra corregido, también en los cambios que salen de compararse con eso (config/correcciones.js).
+    const valor = corregida(r.slug, u.medidoEn, u.valor); if (misma && (!pisa(old) || old.dir && old.v === valor)) continue; // la misma medición: queda lo último que se supo, y si dice lo mismo, lo que se leyó en la página de Prefectura
     updates[r.slug] = R;
     // Si la fuente no dice el nivel, sale de los umbrales que ella misma publica (los de ahora o los últimos).
     const a = d.localidad.niveles?.alerta ?? old?.a ?? null, e = d.localidad.niveles?.evacuacion ?? old?.e ?? null, dicho = d.estado.estadoNiveles;
-    // Lo que el organismo corrigió entra corregido, también en los cambios que salen de compararse con eso (config/correcciones.js).
-    const valor = corregida(r.slug, u.medidoEn, u.valor), igual = misma && old.v === valor, dif = h => cambio(r.slug, u.medidoEn, u.valor, v['h' + h], h) ?? (igual ? old['d' + h] ?? null : null);
+    const igual = misma && old.v === valor, dif = h => cambio(r.slug, u.medidoEn, u.valor, v['h' + h], h) ?? (igual ? old['d' + h] ?? null : null);
     const nivel = (valor === u.valor || a == null || e == null) && ['bajo_alerta', 'alerta', 'evacuacion'].includes(dicho) ? dicho : nivelDe(valor, a, e);
     const prev = antes > tope ? null : old && !misma ? { v: old.v, at: old.at } : old?.prev ?? null;
     R.lv = { v: valor, at: u.medidoEn, pub: misma && old.pub || pub, prev: prev && { ...prev, v: corregida(r.slug, prev.at, prev.v) }, d24: dif(24), d48: dif(48), d72: dif(72), a, e, st: nivel };
@@ -155,7 +178,7 @@ function rioalert(io, st, mem, j, list, corte) {
       const k = 'd' + h; if (x[k] == null || !l.some(q => !s.includes(q) && q[1] === round(x.v - x[k]) && Math.abs(q[0] * 6e4 - t + h * HORA) <= 3 * HORA)) continue;
       const b = aHora(s, t - h * HORA, 3 * HORA); x[k] = b == null ? null : round(x.v - b);
     }
-    marcarSalto(r, x, s);
+    cambios(x, s); marcarSalto(r, x, s);
   }
 }
 
@@ -1223,7 +1246,7 @@ export async function gdacs(io, st) {
 
 // Qué toca en cada minuto. Una tarea por línea y minuto: así entra en los 10 ms de CPU del plan gratuito.
 // Los minutos libres se usan para repetir lo que falló o quedó atrasado; al empezar de cero se corre todo una vez.
-const EVERY = { levels: 5, alertsSmn: 5, weather: 30, news: 2.5, news2: 2.5, alertsWmo: 5, quakes: 60, sgb: 30, sg: 60, salto: 180, dmh: 60, gdacs: 60, ina: 180, details: 180, flow: 360, dry: 720, calc: 60, dmhfc: 360, social: 2.5, roads: 60 };
+const EVERY = { levels: 10, alertsSmn: 5, weather: 30, news: 2.5, news2: 2.5, alertsWmo: 5, quakes: 60, sgb: 30, sg: 60, salto: 180, dmh: 60, gdacs: 60, ina: 180, details: 180, flow: 360, dry: 720, calc: 60, dmhfc: 360, social: 2.5, roads: 60 };
 const initial = Object.keys(EVERY).filter(k => !['news', 'social', 'news2', 'roads', 'dmhfc'].includes(k));
 export function next(d, st, line = 'A') {
   if (line === 'B') return due(d, line);
@@ -1260,13 +1283,13 @@ export function due(d, line = 'A') {
 const TASKS = { levels, sgb, sg, salto: saltogrande, dmh, dmhfc, ina, details, calc, flow, weather, dry, quakes, alertsSmn, alertsWmo, news, news2, social, gdacs, roads };
 // Historial privado de cada tarea, fuera del JSON público.
 export const historyKey = name => name === 'alertsSmn' ? 'seen' : name === 'alertsWmo' ? 'seenDmh' : name === 'details' ? 'turnoDetails' : name === 'levels' ? 'alturas' : ['news', 'news2', 'social'].includes(name) ? 'vistos' : null;
-// Corre una tarea. Si falla, quedan los datos anteriores y se anota el error.
+// Corre una tarea. Si falla, quedan los datos anteriores y se anota el error. Si no había nada nuevo que mirar, la tarea devuelve la hora de su última lectura.
 export async function run(name, io, st, seen = {}) {
   delete st.feeds; // Estados anteriores al historial separado.
   try {
     const at = io.now().toISOString(), r = await TASKS[name](io, st, seen);
     if (r === false) { st.errors[name] = 'Sin fuentes disponibles'; return seen; }
-    st.checked[name] = at; delete st.errors[name];
+    st.checked[name] = typeof r === 'string' ? r : at; delete st.errors[name];
     return ['alertsSmn', 'alertsWmo'].includes(name) ? r : seen;
   } catch (e) { st.errors[name] = String(e?.message || e).replace(/https?:\/\/\S+/gi, '[URL]').slice(0, 120); return seen; }
 }

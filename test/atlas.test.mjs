@@ -18,13 +18,13 @@ function mapa(datos = null, zonas = regions) {
     contains(e) { return e?.padre === this; },
     set innerHTML(s) { this.html = s; if (this.contains(document.activeElement)) document.activeElement = null; },
   });
-  const panel = caja(), filtros = caja(), pie = caja();
+  const panel = caja(), filtros = caja(), pie = caja(), corte = caja();
   const boton = (padre, k, v) => ({
     padre, attributes: [{ name: 'data-' + k, value: v }], dataset: { [k]: v }, closest() { return this; },
     getAttribute: a => a === 'data-' + k ? v : null, focus() { document.activeElement = this; },
   });
   const $ = (s, padre) => {
-    if (!padre) return { '#apan': panel, '#achips': filtros, '#asrc': pie }[s];
+    if (!padre) return { '#apan': panel, '#achips': filtros, '#asrc': pie, '#acorte': corte }[s];
     const [, k, v] = s.match(/^\[data-(\w+)="(.*?)"\]$/);
     return padre.html.includes(s.slice(1, -1)) ? boton(padre, k, v) : null;
   };
@@ -35,6 +35,7 @@ function mapa(datos = null, zonas = regions) {
     f: (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k]), A: (u, s) => s, keep: (_, j) => j, feed() {},
     stN: s => t['st' + s], lv: () => datos ? { k: 'own', v: 1, at: ahora } : { k: 'none' }, state: () => 'B', risksOf: () => [],
     alOf: r => datos?.aviso === r.slug ? [{}] : [], evT: () => 'Aviso', sevOf: () => '', url: texto, item: () => '<li>Noticia</li>',
+    golpe: x => x.g ? ' ⚠️' : '', saltosP: l => l.filter(x => x.g).length ? '<p>saltos</p>' : '', corteBox: (z, pleg) => datos?.pna ? `<details data-z="${z}" data-p="${pleg}"></details>` : '', PRE: () => 'Prefectura Naval',
     late: k => datos?.checked[k] ? '' : t.lateNo, lateP: s => '<p>' + s + '</p>', shr() {}, tzlOf() {}, put() {},
     wait: ms => ({ addEventListener(k, fn) { plazo = { ms, fn }; } }),
   };
@@ -42,7 +43,7 @@ function mapa(datos = null, zonas = regions) {
   class MutationObserver { constructor(fn) { listo = fn; } observe() {} disconnect() {} }
   runInNewContext(js, { window, document, fetch, MutationObserver, Date: class extends Date { static now() { return ahora; } }, CSS: { escape: texto } });
   return {
-    panel, filtros, pie, V, plazo, listo, foco: () => document.activeElement?.dataset,
+    panel, filtros, pie, corte, V, plazo, listo, foco: () => document.activeElement?.dataset,
     async enviar(k, j) { pedidos[k === 'E' ? 'catalogo' : '/data/rios.js'](j); await new Promise(setImmediate); },
     actualizar(d, ms = 0) { ahora += ms; datos = d; window.EXT.render(); },
     pulsar(k, v) { const target = boton(k === 'atab' ? panel : filtros, k, v); target.focus(); eventos.click({ target }); },
@@ -140,6 +141,11 @@ test('un aviso de la DMH sin leer solo afecta a las vistas con zonas de Paraguay
     m.actualizar(D);
     assert.ok(m.panel.html.includes(t.aNoAl));
   }
+});
+test('el aviso de las alturas argentinas sale plegado y se va solo; la fuente es la misma que en las zonas', async () => {
+  const m = mapa(D); await m.enviar('E', E); await m.enviar('V', m.V());
+  m.actualizar({ ...D, pna: { v: 1 } }); assert.equal(m.corte.html, '<details data-z="null" data-p="1"></details>'); assert.match(m.pie.html, /Prefectura Naval/); assert.doesNotMatch(m.pie.html, /RíoAlert/);
+  m.actualizar(D); assert.equal(m.corte.html, '');
 });
 test('una fuente sin lectura no convierte los ceros en una confirmación', async () => {
   const m = mapa(D), v = m.V(); delete v.sia;

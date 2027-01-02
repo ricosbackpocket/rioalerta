@@ -54,7 +54,7 @@ export default {
     let body = null; try { body = slug ? await historial(env.DB, slug, Date.now()) : route ? await bundle(env.DB, route) : await read(env, 'latest'); } catch { /* base sin responder */ }
     // Sin base responde 503: la página usa lo último que guardó el teléfono o, si no hay nada, /data/snapshot.json.
     if (!body) return send(new Response('{}', { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }));
-    const res = new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=0, s-maxage=' + (slug ? 900 : route ? 300 : 60) + ', stale-while-revalidate=60, stale-if-error=86400' } });
+    const res = new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=0, s-maxage=' + (slug ? 3600 : route ? 300 : 60) + ', stale-while-revalidate=60, stale-if-error=86400' } });
     ctx.waitUntil(caches.default.put(key, res.clone()));
     return send(res);
   },
